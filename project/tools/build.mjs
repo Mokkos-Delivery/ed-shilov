@@ -8,6 +8,7 @@ import {buildAdminPreview} from './build-admin-preview.mjs';
 import {publicConfiguration} from './project-config.mjs';
 import {createHash} from 'node:crypto';
 import {RELEASE} from '../web/release.mjs';
+import {buildTroika} from './build-troika.mjs';
 import {applyRockPage} from './rock-pages.mjs';
 
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -72,7 +73,7 @@ for(const name of fs.readdirSync(publicDir).filter(n=>n.endsWith('.html'))) {
   });
   html=html.replace(/srcset="([^"]+)"/g,(_,value)=>'srcset="'+[...value.matchAll(/([\s\S]+?)\s+(\d+(?:\.\d+)?)(w|x)\s*(?:,\s*|$)/g)].map(x=>resolve(x[1].trim())+' '+x[2]+x[3]).join(', ')+'"');
   const cloud='<script defer src="/js/cloud-config.js?v=migration1"></script><script defer src="/js/cloud-image-map.js?v=migration1"></script><script defer src="/js/cloud-bridge.js?v=migration1"></script>';
-  if(html.includes('<script defer src="/js/site-v10.js?v=10"></script>'))html=html.replace('<script defer src="/js/site-v10.js?v=10"></script>',cloud+'<script defer src="/js/site-v10.js?v=migration1"></script>'+(['index.html','music.html','video.html','bio.html','news.html'].includes(name)?'<script defer src="/js/catalogue-loader.js?v=studio-4"></script>':''));
+  if(html.includes('<script defer src="/js/site-v10.js?v=10"></script>'))html=html.replace('<script defer src="/js/site-v10.js?v=10"></script>',cloud+'<script defer src="/js/site-v10.js?v=migration1"></script>'+(['index.html','music.html','video.html','bio.html','news.html'].includes(name)?'<script type="module" src="/js/live-catalog.mjs?v=studio-4"></script>':''));
   if(name==='cookies.html') {
     html=html.replace(/<tr><td>es_form[\s\S]*?<\/tr>/,'<tr><td>Защита формы</td><td>Подписанный токен хранится в памяти вкладки; проверка Cloudflare Turnstile используется только для отправки заявки.</td><td>Токен формы — до 30 минут; результат проверки Turnstile кратковременный.</td></tr>');
     html=html.replace('Она не удаляет уже отправленные письма и сессионный HttpOnly-cookie формы. Сессия истекает отдельно.','Она не удаляет уже отправленные письма. Токен формы пропадает при закрытии вкладки или истекает через 30 минут.');
@@ -125,6 +126,8 @@ const sharedFiles=['catalogue-loader.js','cloud-bridge.js','live-catalog.mjs','a
 function sourceBytes(dir){return fs.readdirSync(dir).sort().flatMap(name=>{const file=path.join(dir,name);return fs.statSync(file).isDirectory()?sourceBytes(file):[Buffer.from(path.relative(source,file)),fs.readFileSync(file)];});}
 const versionHash=createHash('sha256');
 for(const bytes of [...sourceBytes(source),...fs.readdirSync(root+'/web').sort().map(name=>fs.readFileSync(root+'/web/'+name)),fs.readFileSync(root+'/tools/rock-pages.mjs'),fs.readFileSync(root+'/tools/build.mjs'),fs.readFileSync(root+'/package-lock.json'),Buffer.from(JSON.stringify(publicConfiguration(settings))),Buffer.from(JSON.stringify(mediaMap)),Buffer.from(JSON.stringify(imageAssets))])versionHash.update(bytes);
+for(const bytes of sourceBytes(path.resolve(root,'../troika')))versionHash.update(bytes);
+versionHash.update(fs.readFileSync(root+'/tools/build-troika.mjs'));
 const assetVersion=versionHash.digest('hex').slice(0,16);
 for(const name of [...sharedFiles,...adminFiles])fs.writeFileSync(publicDir+'/js/'+name,fs.readFileSync(root+'/web/'+name,'utf8').replaceAll('v=studio-4','v='+assetVersion).replace(/https:\/\/www\.gstatic\.com\/firebasejs\/13\.0\.0\/firebase-[a-z]+\.js/g,'./firebase-sdk.mjs?v='+assetVersion));
 await bundleJS({stdin:{contents:"export {initializeApp} from 'firebase/app';export {getAuth,setPersistence,browserLocalPersistence,GoogleAuthProvider,signInWithPopup,reauthenticateWithPopup,signOut,onAuthStateChanged} from 'firebase/auth';export {getFirestore,initializeFirestore,collection,doc,getDoc,onSnapshot,writeBatch,updateDoc,setDoc,getDocs,query,where} from 'firebase/firestore';",resolveDir:root},bundle:true,minify:true,format:'esm',platform:'browser',target:'es2022',sourcemap:true,outfile:publicDir+'/js/firebase-sdk.mjs',legalComments:'eof'});
@@ -157,5 +160,6 @@ fs.writeFileSync(root+'/firebase.json',JSON.stringify({hosting,firestore:{rules:
 if(settings.firebase.projectId)fs.writeFileSync(root+'/.firebaserc',JSON.stringify({projects:{default:settings.firebase.projectId}},null,2));
 fs.writeFileSync(root+'/build-report.json',JSON.stringify({draft,deployable:!draft,tracks:tracks.length,videos:videos.length,news:news.length,allowlistedMedia:published.size,mediaBytesIncluded:0,sourceDesign:'rock-1',disabledVideos:audit.videos.filter(v=>!v.sources.some(s=>s.driveId)).map(v=>v.id),deployed:false},null,2));
 fs.writeFileSync(root+'/reader-access-plan.json',JSON.stringify({permissionsApplied:false,role:'reader',folders:[{id:'1ULDCIutvN87ZI0xSkuA94-ZFuy0x2ySw',name:'assets/audio'},{id:'1KjwGsYLA05Z0iqpmUPLlD21qy5mu7RRF',name:'assets/video'},{id:'116o66OzUC_2joYs4vjgt2fdb9oGHuVue',name:'assets/img'},{id:'1_WQt0gN0yWN1JODvJS4zZa-ioHjPlN8M',name:'assets/responsive'},{id:'1xTYbJL_GpmW5DLX120yej9fb_hYZrzmz',name:'assets/images'},{id:settings.uploadFolderId,name:'Публикации сайта'}],individualFiles:[...published.values()].filter(x=>!byId.get(x.driveId).path.includes('/')).map(x=>({id:x.driveId,name:x.name})),doNotShare:['site root with PHP/source files','assets/analytics','account-wide Drive access']},null,2));
+buildTroika(root,{settings,draft,assetVersion,tracks,videos,media:[...published.values()]});
 buildAdminPreview(root);
 console.log(JSON.stringify({draft,tracks:tracks.length,videos:videos.length,media:published.size,deployable:!draft}));

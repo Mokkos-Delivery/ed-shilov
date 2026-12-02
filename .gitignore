@@ -10,3 +10,7 @@ project/preview/
 project/settings.json
 project/worker/wrangler.jsonc
 *.log
+
+project/public-troika/
+project/firebase.troika.json
+project/troika-import.json

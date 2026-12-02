@@ -22,7 +22,10 @@
     "setup:analytics": "node tools/setup-analytics.mjs",
     "test:analytics:runtime": "node --test tests/analytics.runtime-test.mjs",
     "prepare:images": "node tools/prepare-images.mjs",
-    "diagnose:playback": "node tools/diagnose-playback.mjs"
+    "diagnose:playback": "node tools/diagnose-playback.mjs",
+    "deploy:troika": "node tools/rollout.mjs troika",
+    "verify:troika": "node tools/verify-troika.mjs",
+    "preview:troika": "node tools/preview-troika.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "6.0.0",

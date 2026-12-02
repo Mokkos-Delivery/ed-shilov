@@ -82,3 +82,19 @@ test('Invited verified Google administrator can publish while unverified or non-
     await assertFails(setDoc(doc(forbidden,'tracks','forged-admin-track'),{id:'forged-admin-track',title:'No',published:true}));
   }
 });
+
+test('Troika publication records and hidden Drive assets remain isolated from the Eduard catalogue',async()=>{
+ const admin=environment.authenticatedContext('owner-uid',{email_verified:true}).firestore();
+ const visitor=environment.unauthenticatedContext().firestore();
+ const troika=doc(admin,'sites/troika/tracks/song');
+ const media={driveId:'troika_file_123',name:'song.mp3',mime:'audio/mpeg',size:42,published:true,ownerKind:'tracks',ownerId:'song'};
+ await assertSucceeds(setDoc(troika,{id:'song',title:'ТРОiКА',published:false}));
+ await assertSucceeds(setDoc(doc(admin,'sites/troika/media/troika_file_123'),media));
+ await assertFails(getDoc(doc(visitor,'sites/troika/media/troika_file_123')));
+ await assertFails(setDoc(doc(visitor,'sites/troika/tracks/song'),{id:'song',title:'Other',published:true}));
+ await assertSucceeds(updateDoc(troika,{published:true}));
+ await assertSucceeds(getDoc(doc(visitor,'sites/troika/media/troika_file_123')));
+ const root=await assertSucceeds(getDoc(doc(admin,'tracks/song')));
+ if(root.exists())throw new Error('Troika write leaked to the Eduard collection');
+ await assertFails(getDoc(doc(visitor,'sites/another/media/troika_file_123')));
+});

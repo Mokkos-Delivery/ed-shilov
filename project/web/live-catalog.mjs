@@ -6,7 +6,7 @@ if(document.querySelector('.news-grid'))needed.add('news');
 if(['/bio','/bio.html'].includes(location.pathname))needed.add('photos');
 let running=false,lastRun=0;
 async function refresh(){
- if(running||document.hidden||Date.now()-lastRun<30000||!config.workerOrigin)return;
+ if(running||document.hidden||Date.now()-lastRun<4000||!config.workerOrigin)return;
  running=true;lastRun=Date.now();
  try{await Promise.all([...needed].map(async kind=>{
   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),10000);
@@ -25,3 +25,4 @@ refresh();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 window.addEventListener('online',refresh);
 window.addEventListener('focus',refresh);
+if(document.querySelector('#music-grid'))setInterval(refresh,15000);

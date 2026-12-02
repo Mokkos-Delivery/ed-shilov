@@ -48,7 +48,7 @@ function fixture({storage=null,restore=false,encoderFails=false,folderStatus=200
     if(url==='https://media.example/api/admin/verify')return Response.json({ok:true,media:{driveId:'uploaded_file_id',name:'Новая_песня.mp3',mime:'audio/mpeg',size:3,published:true}});
     throw Error('Unexpected URL: '+url);
   };
-  const sandbox={document,URL,File,Blob,FormData,Date,console,crypto,AbortController,AbortSignal,DOMException,Response,Map,Set,Image:Element,location:{href:'https://site.example/admin',origin:'https://site.example'},fetch:net,
+  const sandbox={document,URL,File,Blob,FormData,Date,console,crypto,URLSearchParams,AbortController,AbortSignal,DOMException,Response,Map,Set,Image:Element,location:{href:'https://site.example/admin',origin:'https://site.example'},fetch:net,
     window:{sessionStorage:storage,ED_CLOUD_CONFIG:{adminUid:'owner',workerOrigin:'https://media.example',firebase:{apiKey:'public-key',projectId:'fixture-project'},uploadFolderId:'publication_folder_1'},SITE_IMAGE_MAP:{'/assets/img/branding/RUS.webp':'/media/branding_file_12345/RUS.webp'},addEventListener(){}},
     initializeApp:()=>({}),getAuth:()=>auth,initializeFirestore:()=>({}),setPersistence:async()=>{},browserLocalPersistence:{},
     onAuthStateChanged:(a,callback)=>{observer=callback;callback(auth.currentUser);},

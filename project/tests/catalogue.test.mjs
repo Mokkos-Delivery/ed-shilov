@@ -4,16 +4,18 @@ import {createCatalogueReader} from '../worker/src/catalogue.mjs';
 import {createWorker} from '../worker/src/index.mjs';
 const env={PROJECT_ID:'catalogue-test',ALLOWED_ORIGINS:'https://site.example'};
 const doc=(id,visible=true)=>({name:'projects/catalogue-test/databases/(default)/documents/tracks/'+id,fields:{title:{stringValue:id},published:{booleanValue:visible}}});
-test('Public catalogue uses anonymous published-only queries, coalesces reads and observes hiding after cache expiry',async()=>{
- let now=1,calls=0,visible=true;
+test('Public catalogue uses anonymous published-only queries, coalesces reads and invalidates cached results as soon as a publish revision changes',async()=>{
+ let now=1,calls=0,visible=true,revision='initial';
  const read=createCatalogueReader(async(url,options)=>{
   calls++;assert.equal(options.headers?.Authorization,undefined);
-  if(url.endsWith('/settings/public'))return Response.json({fields:{catalogueSeeded:{booleanValue:true}}});
+  if(url.endsWith('/settings/public'))return Response.json({fields:{catalogueSeeded:{booleanValue:true},catalogueRevision:{stringValue:revision}}});
   const q=JSON.parse(options.body).structuredQuery;assert.equal(q.from[0].collectionId,'tracks');assert.deepEqual(q.where.fieldFilter,{field:{fieldPath:'published'},op:'EQUAL',value:{booleanValue:true}});
   return Response.json(visible?[{document:doc('song')},{document:doc('private',false)}]:[]);
  },()=>now);
  const replies=await Promise.all(Array.from({length:6},()=>read('tracks',env)));assert.equal(calls,2);assert.equal(replies[0].items.length,1);
- visible=false;await read('tracks',env);assert.equal(calls,2);now+=15001;assert.deepEqual((await read('tracks',env)).items,[]);assert.equal(calls,4);
+ await read('tracks',env);assert.equal(calls,3);
+ visible=false;revision='hidden';assert.deepEqual((await read('tracks',env)).items,[]);assert.equal(calls,5);
+ now+=15001;await read('tracks',env);assert.equal(calls,7);
 });
 test('Unavailable or incomplete catalogues are not cached as successful empty catalogues',async()=>{
  let fail=true;

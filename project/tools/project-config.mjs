@@ -5,11 +5,13 @@ import {resolveSocialTarget,socialTargets,enabledSocialTargets} from '../worker/
 
 export const projectId='eduard-shilov-site';
 export const ownerUid='owner_36405b57fb7c4ae58d8e2e817ec67ead';
-export const secretNames=['DRIVE_SERVICE_ACCOUNT_JSON','FORM_SECRET','TURNSTILE_SECRET','MAIL_RELAY_SECRET','TELEGRAM_BOT_TOKEN','TELEGRAM_1_BOT_TOKEN','TELEGRAM_2_BOT_TOKEN','VK_ACCESS_TOKEN','VK_TROIKA_ACCESS_TOKEN','VK_EDUARD_ACCESS_TOKEN'];
+export const secretNames=['DRIVE_SERVICE_ACCOUNT_JSON','TROIKA_YOOKASSA_SECRET','FORM_SECRET','TURNSTILE_SECRET','MAIL_RELAY_SECRET','TELEGRAM_BOT_TOKEN','TELEGRAM_1_BOT_TOKEN','TELEGRAM_2_BOT_TOKEN','VK_ACCESS_TOKEN','VK_TROIKA_ACCESS_TOKEN','VK_EDUARD_ACCESS_TOKEN'];
 export function publicConfiguration(settings){
   const output={firebase:{}};
   for(const key of ['apiKey','authDomain','projectId','appId'])output.firebase[key]=settings.firebase?.[key]||'';
   for(const key of ['adminUid','googleProjectNumber','pickerApiKey','workerOrigin','uploadFolderId','turnstileSiteKey','policyVersion'])output[key]=settings[key]||'';
+  output.troikaUploadFolderId=settings.troikaUploadFolderId||'';
+  output.troikaOrigin='https://troika.band';
   return output;
 }
 export function readJSON(file,fallback){

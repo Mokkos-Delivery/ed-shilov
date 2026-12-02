@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "widths": [
+    320,
+    390,
+    430,
+    768,
+    1366,
+    1600,
+    1920,
+    2560
+  ],
+  "checks": [
+    "Navigation and mobile keyboard menu",
+    "Directions filter",
+    "New track appears in open catalogue",
+    "Free game produces sound on request and completes five rounds",
+    "Privacy opt-in prevents analytics by default"
+  ],
+  "pageErrors": []
+}

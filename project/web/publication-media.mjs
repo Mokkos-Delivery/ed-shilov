@@ -6,11 +6,12 @@ export function bindPublication(record,kind,id) {
   return {...record,ownerKind:kind,ownerId:id};
 }
 
-export function referencedMediaIds(item) {
+export function referencedMediaIds(item,site='eduard') {
   const result=new Set();
   for(const value of [item.audio_mp3,item.audio_wav,item.url,item.videoUrl,item.video1080pUrl,item.video720pUrl,item.cover,item.coverUrl,...Object.values(item.qualities||{})]) {
     if(typeof value!=='string')continue;
-    const match=/^\/media\/([A-Za-z0-9_-]{10,160})(?:\/[^/?#]+)?(?:[?#].*)?$/.exec(value);
+    if((site==='troika')!==value.startsWith('/troika/'))continue;
+    const match=/^(?:\/troika)?\/media\/([A-Za-z0-9_-]{10,160})(?:\/[^/?#]+)?(?:[?#].*)?$/.exec(value);
     if(match)result.add(match[1]);
   }
   return result;

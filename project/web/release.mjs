@@ -1,1 +1,1 @@
-export const RELEASE='2026-11-18-rock-4';
+export const RELEASE='2026-12-02-troika-1';

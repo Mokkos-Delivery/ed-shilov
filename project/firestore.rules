@@ -69,6 +69,55 @@ service cloud.firestore {
         && request.resource.data.createdAt is string && request.resource.data.results is map;
     }
     match /settings/public { allow read: if true; allow write: if owner(); }
+    function troikaMediaItem() {
+      return publicItem() && (
+        (!('ownerKind' in resource.data) && !('ownerId' in resource.data)) ||
+        (resource.data.ownerKind in ['tracks','videos','photos','news']
+          && resource.data.ownerId is string
+          && resource.data.ownerId.matches('^[A-Za-z0-9_-]{1,160}$')
+          && get(/databases/$(database)/documents/sites/troika/$(resource.data.ownerKind)/$(resource.data.ownerId)).data.published == true)
+      );
+    }
+    match /sites/troika {
+      match /tracks/{id} {
+        allow read: if owner() || publicItem();
+        allow create, update: if owner() && request.resource.data.id == id
+          && request.resource.data.title is string && request.resource.data.title.size() <= 300
+          && request.resource.data.published is bool;
+        allow delete: if owner();
+      }
+      match /videos/{id} {
+        allow read: if owner() || publicItem();
+        allow create, update: if owner() && request.resource.data.id == id
+          && request.resource.data.title is string && request.resource.data.title.size() <= 300
+          && request.resource.data.published is bool;
+        allow delete: if owner();
+      }
+      match /news/{id} {
+        allow read: if owner() || publicItem();
+        allow create, update: if owner() && request.resource.data.id == id
+          && request.resource.data.title is string && request.resource.data.title.size() <= 300
+          && request.resource.data.published is bool;
+        allow delete: if owner();
+      }
+      match /photos/{id} {
+        allow read: if owner() || publicItem();
+        allow create, update: if owner() && request.resource.data.id == id
+          && request.resource.data.title is string && request.resource.data.title.size() <= 300
+          && request.resource.data.published is bool;
+        allow delete: if owner();
+      }
+      match /media/{id} {
+        allow get: if owner() || troikaMediaItem();
+        allow list: if owner();
+        allow create, update: if owner() && request.resource.data.driveId == id
+          && request.resource.data.name is string && request.resource.data.mime is string
+          && request.resource.data.size is number && request.resource.data.size > 0
+          && request.resource.data.published is bool && validPublicationLink();
+        allow delete: if owner();
+      }
+      match /settings/public { allow read: if true; allow write: if owner(); }
+    }
     match /{document=**} { allow read, write: if false; }
   }
 }

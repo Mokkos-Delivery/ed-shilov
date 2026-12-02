@@ -1,0 +1,169 @@
+import {service} from './site.mjs?v=troika-1';
+
+const $ = selector => document.querySelector(selector);
+const scale = [60,62,64,65,67,69,71];
+const noteNames = ['До','Ре','Ми','Фа','Соль','Ля','Си'];
+const intervals = {2:'Большая секунда',4:'Большая терция',5:'Кварта',7:'Квинта',9:'Большая секста',12:'Октава'};
+const modes = {
+  daily:{mode:'notes',notes:scale,wave:'sine'},
+  timbre:{mode:'notes',notes:scale,wave:'triangle'},
+  pairs:{mode:'interval',notes:[4,5,7,12],wave:'sine'}
+};
+const dayNumber=()=>Math.floor(Date.now()/86400000);
+const storage={
+  read(name,fallback){try{return JSON.parse(localStorage.getItem('troika-'+name))??fallback;}catch{return fallback;}},
+  save(name,value){try{localStorage.setItem('troika-'+name,JSON.stringify(value));return true;}catch{return false;}}
+};
+let progress=storage.read('note-progress',{last:-1,series:0,best:0,attempt:-1});
+let context,oscillators=[],state;
+
+function questions(notes,daily,day){
+  let seed=((day+1)*2654435761)>>>0;
+  const next=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+  return Array.from({length:5},()=>notes[Math.floor((daily?next():Math.random())*notes.length)]);
+}
+function start(mode,daily=false){
+  const day=dayNumber();
+  state={...mode,daily,day,answers:questions(mode.notes,daily,day),index:0,score:0,heard:false,answered:false};
+  render();
+}
+function label(value){
+  if(state.mode==='interval')return intervals[value];
+  if(state.mode==='chord')return value===3?'Минор':'Мажор';
+  return noteNames[scale.indexOf(value)]||noteNames[scale.indexOf(value-12)];
+}
+function render(){
+  $('#round').textContent=(state.daily?'Задание дня':'Тренировка')+' · '+(state.index+1)+' из 5';
+  $('#streak').textContent='Серия: '+(progress.last>=dayNumber()-1?progress.series:0);
+  $('#game-result').textContent='';
+  $('#hear').disabled=false;
+  $('#next-note').hidden=true;
+  $('#practice').hidden=true;
+  $('#notes').replaceChildren(...state.notes.map(value=>{
+    const button=document.createElement('button');
+    button.type='button';button.className='button';button.textContent=label(value);button.disabled=true;
+    button.onclick=()=>answer(value);
+    return button;
+  }));
+}
+async function playTone(reference=false){
+  try{
+    context ||= new AudioContext();
+    await context.resume();
+    for(const osc of oscillators){try{osc.stop();}catch{}}
+    oscillators=[];
+    const answer=state.answers[state.index];
+    const tones=reference?[69]:state.mode==='interval'?[60,60+answer]:state.mode==='chord'?[60,60+answer,67]:[answer];
+    tones.forEach((note,index)=>{
+      const osc=context.createOscillator(),gain=context.createGain();
+      const start=context.currentTime+(state.mode==='interval'&&!reference?index*.48:0)+.02;
+      osc.type=reference?'sine':state.wave;
+      osc.frequency.value=440*2**((note-69)/12);
+      const volume=.16/(state.mode==='chord'?3:1);
+      gain.gain.setValueAtTime(0,start);
+      gain.gain.linearRampToValueAtTime(volume,start+.035);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+.44);
+      osc.connect(gain).connect(context.destination);
+      osc.start(start);osc.stop(start+.46);oscillators.push(osc);
+    });
+    if(!reference&&!state.answered){state.heard=true;$('#notes').querySelectorAll('button').forEach(button=>{button.disabled=false;});}
+  }catch{$('#game-result').textContent='Браузер не смог воспроизвести звук.';}
+}
+function complete(){
+  const today=dayNumber(),qualified=state.score>=4;
+  const eligible=state.daily&&state.day===today&&progress.attempt!==today;
+  if(eligible){
+    const series=qualified?(progress.last===today-1?progress.series+1:1):0;
+    progress={attempt:today,last:qualified?today:progress.last,series,best:Math.max(progress.best,series)};
+    storage.save('note-progress',progress);
+  }
+  $('#game-result').textContent='Ваш результат: '+state.score+' из 5.'+
+    (eligible&&qualified?' День добавлен в серию.':'')+
+    (eligible&&!qualified?' Завтра будет новое задание. Сегодня можно потренироваться.':'');
+  $('#streak').textContent='Серия: '+(progress.last>=dayNumber()-1?progress.series:0);
+  $('#hear').disabled=true;
+  $('#practice').hidden=false;
+  renderRewards();
+}
+function answer(value){
+  if(!state.heard||state.answered)return;
+  state.answered=true;
+  const correct=state.answers[state.index];
+  if(value===correct)state.score++;
+  $('#notes').querySelectorAll('button').forEach(button=>{button.disabled=true;});
+  if(state.index===4){complete();return;}
+  $('#game-result').textContent=value===correct?'Верно.':'Правильный ответ — '+label(correct)+'.';
+  $('#next-note').hidden=false;
+  $('#next-note').focus();
+}
+function reward(text,mode){
+  const button=document.createElement('button');button.type='button';button.className='button';
+  button.textContent=text;button.onclick=()=>{start(mode);$('#hear').focus();};return button;
+}
+function renderRewards(){
+  const rewards=$('#rewards');
+  rewards.replaceChildren();
+  if(progress.best>=3)rewards.append(reward('Тренировка с новым тембром',modes.timbre));
+  if(progress.best>=7)rewards.append(reward('Две ноты',modes.pairs));
+}
+$('#hear').onclick=()=>playTone();
+$('#hint').onclick=()=>playTone(true);
+$('#next-note').onclick=()=>{state.index++;state.answered=false;state.heard=false;render();$('#hear').focus();};
+$('#practice').onclick=()=>{start(modes.daily);$('#hear').focus();};
+start(modes.daily,progress.attempt!==dayNumber());
+renderRewards();
+
+let player=storage.read('shop-player',''),order=storage.read('shop-order','');
+let checkoutBusy=false;
+const paymentStatus=text=>{$('#payment-result').textContent=text;};
+async function status(){
+  if(!player||!order||checkoutBusy)return;
+  checkoutBusy=true;
+  try{
+    const result=await service('game/order?id='+encodeURIComponent(order),{headers:{Authorization:'Bearer '+player}});
+    if(result.status==='paid'){
+      paymentStatus('Оплата подтверждена. Выберите урок.');
+      $('#checkout').hidden=true;
+      $('#lessons').replaceChildren(...result.lessons.map(lesson=>reward(lesson.title,lesson)));
+    }else if(result.status==='canceled'||result.status==='refunded'){
+      paymentStatus(result.status==='refunded'?'Платёж возвращён.':'Оплата отменена. Можно начать заново.');
+      storage.save('shop-order','');order='';
+      history.replaceState(null,'',location.pathname);
+      $('#check-payment').hidden=true;
+      $('#checkout').hidden=false;
+      $('#lessons').replaceChildren();
+    }else paymentStatus('Оплата ещё ожидает подтверждения.');
+  }catch(error){paymentStatus(error.message);}
+  finally{checkoutBusy=false;}
+}
+async function openShop(){
+  try{
+    const shop=await service('game/shop');
+    if(!shop.enabled)return;
+    $('#shop').hidden=false;
+    $('#buy').textContent=(shop.test?'Тестовая оплата · ':'Купить за ')+shop.amount+' ₽';
+    $('#check-payment').hidden=!order;
+    $('#check-payment').onclick=status;
+    $('#checkout').onsubmit=async event=>{
+      event.preventDefault();
+      if(checkoutBusy)return;
+      checkoutBusy=true;$('#buy').disabled=true;
+      try{
+        player ||= crypto.randomUUID();order ||= crypto.randomUUID();
+        if(!storage.save('shop-player',player)||!storage.save('shop-order',order))throw new Error('Для покупки разрешите сохранение данных сайта в браузере.');
+        const result=await service('game/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+player},
+          body:JSON.stringify({id:order,email:new FormData(event.target).get('email')})});
+        $('#check-payment').hidden=false;
+        if(result.confirmationURL)location.assign(result.confirmationURL);
+        else if(result.status==='paid'){
+          paymentStatus('Оплата подтверждена. Выберите урок.');
+          $('#checkout').hidden=true;
+          $('#lessons').replaceChildren(...result.lessons.map(lesson=>reward(lesson.title,lesson)));
+        }else paymentStatus('Оплата ещё ожидает подтверждения.');
+      }catch(error){paymentStatus(error.message);}
+      finally{checkoutBusy=false;$('#buy').disabled=false;}
+    };
+    await status();
+  }catch{}
+}
+openShop();

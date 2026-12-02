@@ -6,6 +6,7 @@
   "catalogue.test.mjs",
   "core.test.mjs",
   "domain-status.test.mjs",
+  "game-shop.test.mjs",
   "hosting-paths.test.mjs",
   "http.test.mjs",
   "image-assets.test.mjs",

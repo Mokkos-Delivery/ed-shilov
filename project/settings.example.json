@@ -12,5 +12,9 @@
   "workerOrigin": "",
   "uploadFolderId": "12XvWmddZKZveffm-mc39DpXJLDeVZ2zH",
   "turnstileSiteKey": "",
-  "policyVersion": "2026-10-migration-draft"
+  "policyVersion": "2026-10-migration-draft",
+  "troikaHostingSite": "",
+  "troikaHostingProjectId": "",
+  "troikaUploadFolderId": "",
+  "troikaIndexable": false
 }

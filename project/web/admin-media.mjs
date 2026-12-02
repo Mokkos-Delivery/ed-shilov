@@ -6,7 +6,7 @@ export function mediaURL(value,workerOrigin,siteOrigin){
   try{
     const base=new URL(workerOrigin),url=new URL(value,siteOrigin);
     if(base.protocol!=='https:'||base.username||base.password||base.pathname!=='/'||base.search||base.hash)return '';
-    if(url.username||url.password||![siteOrigin,base.origin].includes(url.origin)||!/^\/media\/[A-Za-z0-9_-]{10,160}(?:\/[^/]+)?$/.test(url.pathname))return '';
+    if(url.username||url.password||![siteOrigin,base.origin].includes(url.origin)||!/^(?:\/troika)?\/media\/[A-Za-z0-9_-]{10,160}(?:\/[^/]+)?$/.test(url.pathname))return '';
     return base.origin+url.pathname+url.search;
   }catch{return '';}
 }

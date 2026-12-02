@@ -31,7 +31,7 @@ class Handler(SimpleHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);Thread(target=server.serve_forever,daemon=True).start()
 base=f'http://127.0.0.1:{server.server_port}'
 state={'creates':[],'files':{},'uploads':{},'next':0,'failPut':True,'sendCount':0,'posts':{}}
-config={'firebase':{'projectId':'fixture-project','apiKey':'fixture-public','appId':'fixture-app'},'adminUid':'fixture_owner','workerOrigin':'https://media.fixture.test','uploadFolderId':'fixture_folder_1234'}
+config={'firebase':{'projectId':'fixture-project','apiKey':'fixture-public','appId':'fixture-app'},'adminUid':'fixture_owner','workerOrigin':'https://media.fixture.test','uploadFolderId':'fixture_folder_1234','troikaUploadFolderId':'fixture_folder_troika','troikaOrigin':'https://troika.band'}
 headers={'Access-Control-Allow-Origin':base,'Access-Control-Expose-Headers':'Location, Range, Content-Length, Content-Range','Access-Control-Allow-Headers':'*'}
 def route_handler(route):
  request=route.request;u=request.url
@@ -44,7 +44,7 @@ def route_handler(route):
   state['next']+=1;reply({'ids':[f'fixture_file_{state["next"]:04}']});return
  if 'www.googleapis.com/drive/v3/files/' in u:
   id=u.split('/files/')[1].split('?')[0]
-  if id==config['uploadFolderId']:reply({'id':id,'mimeType':'application/vnd.google-apps.folder','capabilities':{'canAddChildren':True}})
+  if id in [config['uploadFolderId'],config['troikaUploadFolderId']]:reply({'id':id,'mimeType':'application/vnd.google-apps.folder','capabilities':{'canAddChildren':True}})
   else:reply(state['files'].get(id,{}),200 if id in state['files'] else 404)
   return
  if 'www.googleapis.com/upload/drive/v3/files' in u:
@@ -59,7 +59,7 @@ def route_handler(route):
   if state['failPut']:state['failPut']=False;reply({},401);return
   value={**metadata,'size':str(len(request.post_data_buffer))};state['files'][id]=value;reply(value);return
  if u.startswith('https://media.fixture.test'):
-  if '/api/admin/readiness' in u:reply({'ok':True,'readerReady':True,'release':'2026-11-18-rock-4'});return
+  if '/api/admin/readiness' in u:reply({'ok':True,'readerReady':True,'release':'2026-12-02-troika-1'});return
   if '/api/admin/verify' in u:
    id=json.loads(request.post_data)['id'];f=state['files'][id]
    reply({'ok':True,'media':{'driveId':id,'name':f['name'],'mime':f['mimeType'],'size':int(f['size']),'published':True}});return
@@ -157,6 +157,24 @@ with sync_playwright() as p:
  expect(guest.locator('#drive-heading')).to_have_text('База данных подключена')
  expect(guest.locator('#folder-link')).to_have_count(0)
  invited.close();report['checks']+=['invited verified Google administrator enters studio; database status and removed folder link']
+ page.locator('#studio-site').select_option('troika')
+ expect(page).to_have_url(re.compile(r'\?site=troika$'))
+ expect(page.locator('#studio')).to_be_visible()
+ assert page.evaluate('window.__studioFixture.popupCount')==0
+ page.locator('#connect').click();wait_ready(page)
+ page.locator('#file').set_input_files(str(audio_path))
+ page.locator('#title').fill('Песня ТРОiКА')
+ page.locator('#direction').select_option('cossack')
+ page.locator('#save').click()
+ expect(page.locator('#upload-phase')).to_have_text('Опубликовано')
+ scoped=page.evaluate('JSON.parse(localStorage.getItem("fixtureCatalog"))')
+ assert len(scoped['tracks'])==1 and len(scoped['sites/troika/tracks'])==1
+ song=next(iter(scoped['sites/troika/tracks'].values()))
+ assert song['direction']=='cossack' and (song.get('audio_wav') or song.get('audio_mp3')).startswith('/troika/media/')
+ assert scoped['sites/troika/settings']['public']['catalogueRevision']
+ assert state['uploads'][state['creates'][-1]]['parents']==[config['troikaUploadFolderId']]
+ report['checks']+=['Switch site keeps the Google session and publishes only to its Drive folder and Firestore catalogue']
+
  report['pageErrors']=errors;report['fileCreates']=state['creates'];report['fixtureTelegramDeliveries']=state['sendCount'];report['passed']=True
  context.close();browser.close()
 server.shutdown();(OUT/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2));print(json.dumps(report,ensure_ascii=False,indent=2))

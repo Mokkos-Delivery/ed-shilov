@@ -1,3 +1,4 @@
+import {handleGameShop} from './game-shop.mjs';
 import {playbackRange,chunkKey,cachedChunk,storeChunk} from './media-cache.mjs';
 import {createCatalogueReader} from './catalogue.mjs';
 import {fileIdPattern,allowedMime,origins,docFields,validMedia,rangeValid,contentDisposition,validateApplication,base64url,jsonBytes,unbase64url} from './core.mjs';
@@ -10,6 +11,7 @@ import {RELEASE} from '../../web/release.mjs';
 import {recordAnalytics,analyticsReport,cleanupAnalytics} from './analytics.mjs';
 
 const catalogueCache=new Map();
+const sitePath=env=>env.CATALOGUE_SITE==='troika'?'/sites/troika':'';
 function reply(data,status=200,extra={}) {return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});}
 async function boundedJSON(request,limit=12000) {
   const invalid=()=>Object.assign(Error('bad request'),{status:400});
@@ -24,9 +26,9 @@ async function boundedJSON(request,limit=12000) {
 }
 async function publicDoc(collection,id,env,net) {
   if(!env.PROJECT_ID || !/^[a-z][a-z0-9-]{4,62}$/.test(env.PROJECT_ID)) throw Error('not configured');
-  const key=env.PROJECT_ID+'/'+collection+'/'+id, cached=catalogueCache.get(key);
+  const key=env.PROJECT_ID+sitePath(env)+'/'+collection+'/'+id, cached=catalogueCache.get(key);
   if(cached && cached.expires>Date.now()) return cached.value;
-  const url=`https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/${collection}/${encodeURIComponent(id)}`;
+  const url=`https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents${sitePath(env)}/${collection}/${encodeURIComponent(id)}`;
   const response=await fetchHeaders(net,url);
   if(response.status===403||response.status===404)return null;
   if(!response.ok)throw Error('catalogue unavailable');
@@ -48,7 +50,7 @@ async function media(request,id,env,net,ownerPreview=false,ctx,cache) {
   if(!fileIdPattern.test(id))return reply({error:'Not found'},404);
   let record;
   if(ownerPreview){
-    const response=await fetchHeaders(net,`https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents/media/${id}`,{headers:{Authorization:request.headers.get('Authorization')}});
+    const response=await fetchHeaders(net,`https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents${sitePath(env)}/media/${id}`,{headers:{Authorization:request.headers.get('Authorization')}});
     if(!response.ok){await response.body?.cancel();return reply({error:'Файл не найден в каталоге.'},404);}
     record=docFields(await readJSON(response));
   }else record=await publicDoc('media',id,env,net);
@@ -57,10 +59,10 @@ async function media(request,id,env,net,ownerPreview=false,ctx,cache) {
   try{publication=publicationReference(record);}catch{return reply({error:'Not found'},404);}
   if(publication&&!ownerPreview){
     const item=await publicDoc(publication.kind,publication.id,env,net);
-    if(item?.published!==true||!referencedMediaIds(item).has(id))return reply({error:'Not found'},404);
+    if(item?.published!==true||!referencedMediaIds(item,env.CATALOGUE_SITE).has(id))return reply({error:'Not found'},404);
   }
   const range=request.headers.get('Range'); if(!rangeValid(range)) return reply({error:'Invalid range'},416);
-  const plan=ownerPreview?null:playbackRange(request,record),key=plan?chunkKey(request,record,env.PROJECT_ID,plan):null;
+  const plan=ownerPreview?null:playbackRange(request,record),key=plan?chunkKey(request,record,env.PROJECT_ID+sitePath(env),plan):null;
   if(key){const hit=await cachedChunk(cache,key,plan);if(hit)return hit;}
   const response=await driveRequest(id,env,net,{range:request.method==='HEAD'?'bytes=0-0':plan?.range||range});
   if(response.status===416){await response.body?.cancel();return reply({error:'Invalid range'},416,{'Content-Range':'bytes */'+record.size});}
@@ -145,62 +147,71 @@ async function adminReadiness(request,env,net){
 }
 export function createWorker(net=fetch,options={}) {
   const readCatalogue=createCatalogueReader(net);
-  return {async fetch(request,env,ctx) {
+  return {async fetch(request,bindings,ctx) {
+    const url=new URL(request.url);
+    const troika=url.pathname.startsWith('/troika/');
+    const route=troika?url.pathname.slice('/troika'.length):url.pathname;
+    const env=troika?{...bindings,CATALOGUE_SITE:'troika',UPLOAD_FOLDER_ID:bindings.TROIKA_UPLOAD_FOLDER_ID,ANALYTICS_DB:bindings.TROIKA_ANALYTICS_DB}:bindings;
     const origin=request.headers.get('Origin'), allowed=origins(env);
     if(origin&&!allowed.includes(origin))return reply({error:'Origin not allowed'},403);
     if(request.method==='OPTIONS') {
       if(!origin)return reply({error:'Origin required'},403);
       return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, HEAD, POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type, Authorization, Range','Access-Control-Max-Age':'600',Vary:'Origin'}});
     }
-    let result; const url=new URL(request.url);
+    let result;
     try {
-      const match=/^\/media\/([A-Za-z0-9_-]+)(?:\/[^/]+)?$/.exec(url.pathname);
-      if(match)result=await media(request,match[1],env,net,false,ctx,options.cache??globalThis.caches?.default);
-      else if(url.pathname==='/health'&&request.method==='GET')result=reply({ok:true,release:RELEASE,configured:!!(env.PROJECT_ID&&env.DRIVE_SERVICE_ACCOUNT_JSON),analyticsConfigured:!!env.ANALYTICS_DB,billingRequired:false});
-      else if(url.pathname==='/api/catalogue'){
+      const match=/^\/media\/([A-Za-z0-9_-]+)(?:\/[^/]+)?$/.exec(route);
+      if(troika&&!match&&!['/api/catalogue','/api/admin/readiness','/api/admin/verify','/api/media-source','/api/analytics','/api/admin/analytics','/api/game/shop','/api/game/checkout','/api/game/order'].includes(route)&&!/^\/api\/admin\/media\//.test(route))result=reply({error:'Not found'},404);
+      else if(troika&&route.startsWith('/api/game/')){
+        const body=route==='/api/game/checkout'&&request.method==='POST'?await boundedJSON(request,2048):undefined;
+        result=await handleGameShop({route,request,env,net,body,reply});
+      }
+      else if(match)result=await media(request,match[1],env,net,false,ctx,options.cache??globalThis.caches?.default);
+      else if(route==='/health'&&request.method==='GET')result=reply({ok:true,release:RELEASE,configured:!!(env.PROJECT_ID&&env.DRIVE_SERVICE_ACCOUNT_JSON),analyticsConfigured:!!env.ANALYTICS_DB,billingRequired:false});
+      else if(route==='/api/catalogue'){
         const kind=url.searchParams.get('kind');
         if(request.method!=='GET')result=reply({error:'Method not allowed'},405);
         else if(!['tracks','videos','news','photos'].includes(kind))result=reply({error:'Invalid catalogue'},400);
         else{
           const data=await readCatalogue(kind,env);
           // Reuse the same published records just read through visitor rules.
-          if(data.seeded){if(catalogueCache.size+data.items.length>3000)catalogueCache.clear();for(const item of data.items)catalogueCache.set(env.PROJECT_ID+'/'+kind+'/'+item.id,{value:item,expires:data.checkedAt+15000});}
+          if(data.seeded){if(catalogueCache.size+data.items.length>3000)catalogueCache.clear();for(const item of data.items)catalogueCache.set(env.PROJECT_ID+sitePath(env)+'/'+kind+'/'+item.id,{value:item,expires:data.checkedAt+15000});}
           if(data.seeded&&data.items.length&&['tracks','videos'].includes(kind)&&env.DRIVE_SERVICE_ACCOUNT_JSON&&ctx?.waitUntil)ctx.waitUntil(driveToken(env,net).catch(()=>{}));
           result=reply(data);
         }
       }
-      else if(url.pathname==='/api/applications')result=await application(request,env,net,origin);
-      else if(url.pathname==='/api/analytics')result=await recordAnalytics(request,env,request.method==='POST'?await boundedJSON(request,2048):undefined,id=>publicDoc('tracks',id,env,net));
-      else if(url.pathname==='/api/admin/analytics'){
+      else if(route==='/api/applications')result=await application(request,env,net,origin);
+      else if(route==='/api/analytics')result=await recordAnalytics(request,env,request.method==='POST'?await boundedJSON(request,2048):undefined,id=>publicDoc('tracks',id,env,net));
+      else if(route==='/api/admin/analytics'){
         const bearer=request.headers.get('Authorization')||'';
         try{await verifyFirebaseIdToken(bearer.startsWith('Bearer ')?bearer.slice(7):'',env,net);}catch{return reply({error:'Unauthorized'},401,origin?{'Access-Control-Allow-Origin':origin,Vary:'Origin'}:{});}
         result=await analyticsReport(request,env);
       }
-      else if(url.pathname==='/api/admin/verify')result=await adminVerify(request,env,net);
-      else if(url.pathname==='/api/admin/readiness'||/^\/api\/admin\/media\/[A-Za-z0-9_-]+(?:\/[^/]+)?$/.test(url.pathname)){
+      else if(route==='/api/admin/verify')result=await adminVerify(request,env,net);
+      else if(route==='/api/admin/readiness'||/^\/api\/admin\/media\/[A-Za-z0-9_-]+(?:\/[^/]+)?$/.test(route)){
         const bearer=request.headers.get('Authorization')||'';
         try{await verifyFirebaseIdToken(bearer.startsWith('Bearer ')?bearer.slice(7):'',env,net);}catch{return reply({error:'Unauthorized'},401,origin?{'Access-Control-Allow-Origin':origin,Vary:'Origin'}:{});}
         if(!['GET','HEAD'].includes(request.method))result=reply({error:'Method not allowed'},405);
-        else result=url.pathname==='/api/admin/readiness'?await adminReadiness(request,env,net):await media(request,url.pathname.split('/')[4],env,net,true);
+        else result=route==='/api/admin/readiness'?await adminReadiness(request,env,net):await media(request,route.split('/')[4],env,net,true);
       }
-      else if(['/api/admin/social','/api/admin/social/history'].includes(url.pathname)){
+      else if(['/api/admin/social','/api/admin/social/history'].includes(route)){
         const bearer=request.headers.get('Authorization')||'';
         try{await verifyFirebaseIdToken(bearer.startsWith('Bearer ')?bearer.slice(7):'',env,net);}catch{return reply({error:'Unauthorized'},401,origin?{'Access-Control-Allow-Origin':origin,Vary:'Origin'}:{});}
-        if(url.pathname.endsWith('/history')&&request.method!=='GET')result=reply({error:'Method not allowed'},405);
+        if(route.endsWith('/history')&&request.method!=='GET')result=reply({error:'Method not allowed'},405);
         else if(request.method==='POST'&&/^multipart\/form-data;/i.test(request.headers.get('Content-Type')||'')){const {body,file}=await socialMultipart(request);result=await handleSocial(request,env,net,body,file);}
         else result=await handleSocial(request,env,net,request.method==='POST'?await boundedJSON(request,20000):undefined);
       }
-      else if(url.pathname==='/api/media-source'&&request.method==='GET') {
+      else if(route==='/api/media-source'&&request.method==='GET') {
         const kind=url.searchParams.get('kind'),id=url.searchParams.get('id');
         if(!['audio','video'].includes(kind)||!id||! /^[A-Za-z0-9_-]{1,160}$/.test(id))result=reply({error:'Invalid item'},400);
         else {const item=await publicDoc(kind==='audio'?'tracks':'videos',id,env,net);
           const fields=kind==='audio'?['audio_mp3','audio_wav']:['video720pUrl','video1080pUrl','videoUrl','url'];
-          result=item?.published===true?reply({sources:fields.filter(k=>typeof item[k]==='string'&& /^\/media\/[A-Za-z0-9_-]+\//.test(item[k])).map(k=>({url:item[k]}))}):reply({error:'Not found'},404);
+          result=item?.published===true?reply({sources:fields.filter(k=>typeof item[k]==='string'&& item[k].startsWith((troika?'/troika':'')+'/media/')).map(k=>({url:item[k]}))}):reply({error:'Not found'},404);
         }
       } else result=reply({error:'Not found'},404);
     }catch(error){return reply({error:error.status===400?(error.publicMessage||'Некорректный запрос.'):'Сервис временно недоступен. Попробуйте позже.'},error.status===400?400:503,origin?{'Access-Control-Allow-Origin':origin,Vary:'Origin'}:{});}
     if(origin){result.headers.set('Access-Control-Allow-Origin',origin);result.headers.set('Access-Control-Expose-Headers','Content-Length, Content-Range, Accept-Ranges, X-Media-Cache');result.headers.append('Vary','Origin');}
     return result;
-  },async scheduled(controller,env){await cleanupAnalytics(env);}};
+  },async scheduled(controller,env){await cleanupAnalytics(env);if(env.TROIKA_ANALYTICS_DB)await cleanupAnalytics({...env,ANALYTICS_DB:env.TROIKA_ANALYTICS_DB});}};
 }
 export default createWorker();
