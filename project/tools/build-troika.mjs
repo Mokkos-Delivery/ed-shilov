@@ -54,11 +54,23 @@ export function buildTroika(root, {settings, draft, assetVersion, tracks: eduard
   const robots = draft || settings.troikaIndexable!==true ? '<meta name="robots" content="noindex,nofollow">' : '';
   const section=(title,html)=>`<section class="section shell"><h1>${title}</h1>${html}</section>`;
   const pages = {
-    index:['Музыка остаётся в душе', `<section class="hero"><div class="hero-art"><picture><source media="(max-width:600px)" srcset="/assets/troika/hero-small.webp"><img src="/assets/troika/hero.webp" width="1600" height="900" alt="" fetchpriority="high"></picture></div>
-    <div class="hero-content shell"><img class="emblem" src="/assets/troika/emblem.webp" width="128" height="128" alt="Герб со свечой">
-    <p class="motto">Музыка остаётся в душе</p><h1>${brand}</h1><p class="slogan">Сила музыки, память и дух</p>
-    <div class="buttons"><a class="button primary" href="/music">Слушать</a><a class="button" href="/video">Смотреть</a></div></div></section>
-    <section class="shell direction-row" aria-label="Музыкальные направления">${directions}</section>
+    index:['Музыка остаётся в душе', `<section class="hero" aria-labelledby="hero-title">
+    <div class="hero-art" aria-hidden="true"><picture><source media="(max-width:700px)" srcset="/assets/troika/concept-eagle-small.webp"><img src="/assets/troika/concept-eagle.webp" width="1440" height="1006" alt="" fetchpriority="high"></picture></div>
+    <div class="hero-content shell">
+      <div class="hero-copy">
+        <p class="hero-project">${brand}</p>
+        <h1 id="hero-title">Музыка <span>остаётся</span><br>в душе.</h1>
+        <p class="slogan">Сила музыки, память и дух</p>
+        <figure class="hero-quote"><blockquote>«Господи, устне мои отверзеши, и уста моя возвестят хвалу Твою»</blockquote><figcaption>Псалом 50:17</figcaption></figure>
+        <div class="buttons"><a class="button primary" href="/music">Слушать</a><a class="button" href="/video">Смотреть</a></div>
+      </div>
+      <div class="hero-emblem"><img class="emblem" src="/assets/troika/emblem.webp" width="400" height="400" alt="Герб ТРОiКА со свечой"></div>
+    </div></section>
+    <section class="shell direction-row" aria-labelledby="direction-heading"><h2 id="direction-heading">Музыкальные направления</h2>${directions}</section>
+    <div class="shell"><a class="artist-banner" href="https://eduardshilov.com/">
+      <div class="artist-copy"><h2>Эдуард Шилов</h2><p>Песни, видео и выступления</p><span class="artist-cta">Открыть официальный сайт <span aria-hidden="true">→</span></span></div>
+      <img src="/assets/troika/shilov-promo.webp" width="560" height="415" loading="lazy" alt="">
+    </a></div>
     <section class="section shell"><div class="section-top"><h2>Музыка</h2><a href="/music">Все песни</a></div>${tracks}</section>
     <section class="section shell"><div class="section-top"><h2>Видео</h2><a href="/video">Все видео</a></div>${videos}</section>
     <section class="strip"><div class="shell section-top"><div><h2>Угадай ноту</h2><p>Пять нот каждый день. Соберите серию и откройте тренировки.</p></div><a class="button primary" href="/game">Играть</a></div></section>
@@ -67,7 +79,7 @@ export function buildTroika(root, {settings, draft, assetVersion, tracks: eduard
     <section class="section shell"><h2>Контакты</h2>${contacts}</section>`],
     music:['Музыка', section('Музыка',`<div class="catalogue-tools"><label>Поиск<input id="search" type="search" placeholder="Название песни"></label><label>Направление<select id="filter"><option value="">Все</option><option value="rock">ТРОiКА РОК</option><option value="cossack">Казачьи песни</option><option value="facets">Другие грани</option></select></label><label>Сортировка<select id="sort"><option value="recent">Сначала новые</option><option value="title">По названию</option></select></label><label class="favourites"><input type="checkbox" id="favourites"> Избранное</label></div>${tracks}<div class="sticky-player" hidden><p id="now-playing"></p><audio id="audio" controls preload="none"></audio><p role="status" id="player-status"></p></div>`)],
     video:['Видео',section('Видео','<label class="search">Поиск<input id="search" type="search" placeholder="Название видео"></label>'+videos)],
-    about:['О проекте',section('О проекте',history+`<blockquote>Господи, устне мои отверзеши, и уста моя возвестят хвалу Твою.</blockquote><h2>Состав</h2>${performers}<div class="buttons"><a class="button primary" href="/gallery">Фотогалерея</a><a class="button" href="https://eduardshilov.com/">Сайт Эдуарда Шилова</a></div>`)],
+    about:['О проекте',section('О проекте',history+`<img class="band-illustration" src="/assets/troika/hero-small.webp" alt="Художественная иллюстрация четырёх музыкантов" width="720" height="405" loading="lazy"><blockquote>Господи, устне мои отверзеши, и уста моя возвестят хвалу Твою.</blockquote><h2>Состав</h2>${performers}<div class="buttons"><a class="button primary" href="/gallery">Фотогалерея</a><a class="button" href="https://eduardshilov.com/">Сайт Эдуарда Шилова</a></div>`)],
     contacts:['Контакты',section('Контакты',contacts+`<form class="game-extra" id="booking-form" hidden>
       <h2>Заявка на выступление</h2>
       <label>Имя<input name="name" required maxlength="120" autocomplete="name"></label>

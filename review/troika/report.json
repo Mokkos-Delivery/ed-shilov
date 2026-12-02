@@ -12,6 +12,7 @@
   ],
   "checks": [
     "Navigation and mobile keyboard menu",
+    "Full-width hero background and direct artist banner",
     "Directions filter",
     "New track appears in open catalogue",
     "Free game produces sound on request and completes five rounds",

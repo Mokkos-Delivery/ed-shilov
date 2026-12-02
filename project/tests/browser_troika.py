@@ -40,9 +40,15 @@ with sync_playwright() as p:
         else:r.abort()
     ctx.route('**/*',route)
     page=ctx.new_page();errors=[];page.on('pageerror', lambda error:errors.append(str(error)))
-    page.goto(base+'/');expect(page.get_by_role('heading',name='ТРОiКА РОК')).to_be_visible()
+    page.goto(base+'/');expect(page.get_by_role('heading',name='Музыка остаётся в душе.')).to_be_visible()
     expect(page.get_by_role('link',name='Слушать',exact=True)).to_have_attribute('href','/music')
     expect(page.get_by_role('link',name='Смотреть',exact=True)).to_have_attribute('href','/video')
+    banner=page.locator('.artist-banner')
+    expect(banner).to_have_attribute('href','https://eduardshilov.com/')
+    expect(banner.get_by_role('heading',name='Эдуард Шилов')).to_be_visible()
+    assert page.locator('.hero-art').bounding_box()['x']==0
+    assert page.locator('.hero-copy').bounding_box()['x'] < page.locator('.hero-emblem').bounding_box()['x']
+    page.screenshot(path=str(OUT/'banner.png'),full_page=True,animations='disabled')
     page.screenshot(path=str(OUT/'desktop.png'),full_page=False,animations='disabled')
     for width in [320,390,430,768,1366,1600,1920,2560]:
         page.set_viewport_size({'width':width,'height':844 if width<700 else 1080})
@@ -70,7 +76,7 @@ with sync_playwright() as p:
     page.screenshot(path=str(OUT/'game.png'),full_page=True,animations='disabled')
     assert not errors, errors
     (OUT/'report.json').write_text(json.dumps({'passed':True,'widths':[320,390,430,768,1366,1600,1920,2560],
-        'checks':['Navigation and mobile keyboard menu','Directions filter','New track appears in open catalogue','Free game produces sound on request and completes five rounds','Privacy opt-in prevents analytics by default'],
+        'checks':['Navigation and mobile keyboard menu','Full-width hero background and direct artist banner','Directions filter','New track appears in open catalogue','Free game produces sound on request and completes five rounds','Privacy opt-in prevents analytics by default'],
         'pageErrors':errors},indent=2))
     print('Troika Chromium checks passed.')
     browser.close()
