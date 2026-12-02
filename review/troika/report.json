@@ -11,12 +11,12 @@
     2560
   ],
   "checks": [
-    "Navigation and mobile keyboard menu",
-    "Full-width hero background and direct artist banner",
-    "Directions filter",
-    "New track appears in open catalogue",
-    "Free game produces sound on request and completes five rounds",
-    "Privacy opt-in prevents analytics by default"
+    "Responsive landing and internal pages",
+    "Direct artist banner and keyboard navigation",
+    "Release refresh, direction filter, search and favourites",
+    "Audio plays, pauses and seeks, and the video opens with controls",
+    "Five note rounds give visual feedback and show reward requirements",
+    "Analytics stays off by default"
   ],
   "pageErrors": []
 }

@@ -24,7 +24,7 @@ function questions(notes,daily,day){
 }
 function start(mode,daily=false){
   const day=dayNumber();
-  state={...mode,daily,day,answers:questions(mode.notes,daily,day),index:0,score:0,heard:false,answered:false};
+  state={...mode,daily,day,answers:questions(mode.notes,daily,day),index:0,score:0,results:[],heard:false,answered:false};
   render();
 }
 function label(value){
@@ -32,19 +32,35 @@ function label(value){
   if(state.mode==='chord')return value===3?'Минор':'Мажор';
   return noteNames[scale.indexOf(value)]||noteNames[scale.indexOf(value-12)];
 }
+function renderProgress(){
+  Array.from($('#round-progress').children).forEach((step,index)=>{
+    const result=state.results[index];
+    step.className=result || (index===state.index?'current':'');
+  });
+}
 function render(){
   $('#round').textContent=(state.daily?'Задание дня':'Тренировка')+' · '+(state.index+1)+' из 5';
   $('#streak').textContent='Серия: '+(progress.last>=dayNumber()-1?progress.series:0);
-  $('#game-result').textContent='';
-  $('#hear').disabled=false;
+  $('#game-result').textContent='Сначала нажмите «Сыграть», затем выберите ответ.';
+  const hear=$('#hear');
+  $('#hear-label').textContent=state.mode==='interval'?'Сыграть интервал':state.mode==='chord'?'Сыграть аккорд':'Сыграть ноту';
+  hear.disabled=false;
+  $('#hint').hidden=state.mode!=='notes';
   $('#next-note').hidden=true;
   $('#practice').hidden=true;
-  $('#notes').replaceChildren(...state.notes.map(value=>{
+  const notes=$('#notes');
+  notes.classList.toggle('alternate',state.mode!=='notes');
+  notes.replaceChildren(...state.notes.map(value=>{
     const button=document.createElement('button');
-    button.type='button';button.className='button';button.textContent=label(value);button.disabled=true;
+    button.type='button';
+    button.className='button';
+    button.textContent=label(value);
+    button.dataset.value=String(value);
+    button.disabled=true;
     button.onclick=()=>answer(value);
     return button;
   }));
+  renderProgress();
 }
 async function playTone(reference=false){
   try{
@@ -66,7 +82,11 @@ async function playTone(reference=false){
       osc.connect(gain).connect(context.destination);
       osc.start(start);osc.stop(start+.46);oscillators.push(osc);
     });
-    if(!reference&&!state.answered){state.heard=true;$('#notes').querySelectorAll('button').forEach(button=>{button.disabled=false;});}
+    if(!reference&&!state.answered){
+      state.heard=true;
+      $('#game-result').textContent='Выберите ответ.';
+      $('#notes').querySelectorAll('button').forEach(button=>{button.disabled=false;});
+    }
   }catch{$('#game-result').textContent='Браузер не смог воспроизвести звук.';}
 }
 function complete(){
@@ -90,7 +110,14 @@ function answer(value){
   state.answered=true;
   const correct=state.answers[state.index];
   if(value===correct)state.score++;
-  $('#notes').querySelectorAll('button').forEach(button=>{button.disabled=true;});
+  state.results[state.index]=value===correct?'correct':'incorrect';
+  renderProgress();
+  $('#notes').querySelectorAll('button').forEach(button=>{
+    button.disabled=true;
+    const choice=Number(button.dataset.value);
+    if(choice===correct)button.classList.add('correct');
+    else if(choice===value)button.classList.add('incorrect');
+  });
   if(state.index===4){complete();return;}
   $('#game-result').textContent=value===correct?'Верно.':'Правильный ответ — '+label(correct)+'.';
   $('#next-note').hidden=false;
@@ -103,8 +130,22 @@ function reward(text,mode){
 function renderRewards(){
   const rewards=$('#rewards');
   rewards.replaceChildren();
-  if(progress.best>=3)rewards.append(reward('Тренировка с новым тембром',modes.timbre));
-  if(progress.best>=7)rewards.append(reward('Две ноты',modes.pairs));
+  const choices=[
+    {title:'Новый тембр',description:'Открывается за серию из 3 дней.',days:3,mode:modes.timbre},
+    {title:'Две ноты',description:'Открывается за серию из 7 дней.',days:7,mode:modes.pairs}
+  ];
+  for(const {title,description,days,mode} of choices){
+    const card=document.createElement('div');
+    card.className='reward-item';
+    const heading=document.createElement('strong');
+    heading.textContent=title;
+    const detail=document.createElement('p');
+    const unlocked=progress.best>=days;
+    detail.textContent=unlocked?'Тренировка открыта.':description;
+    card.append(heading,detail);
+    if(unlocked)card.append(reward('Тренироваться',mode));
+    rewards.append(card);
+  }
 }
 $('#hear').onclick=()=>playTone();
 $('#hint').onclick=()=>playTone(true);
