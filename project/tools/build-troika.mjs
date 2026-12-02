@@ -23,39 +23,37 @@ const directionTile = (direction, title, subtitle) => `<a class="direction ${dir
   <span class="tile-copy"><small>${subtitle}</small><strong>${title}</strong></span>
   <span class="arrow-mark" aria-hidden="true"></span>
 </a>`;
-const directions = `<section class="shell directions-section" aria-labelledby="direction-heading">
-  <header class="section-top">
-    <h2 id="direction-heading">Музыкальные направления</h2>
-    <a class="inline-link" href="/music">Вся музыка <span class="arrow-mark" aria-hidden="true"></span></a>
-  </header>
+const directions = `<section class="shell directions-section" aria-label="Музыкальные направления">
   <div class="directions">
     ${directionTile('cossack', 'Казачьи песни', 'Душа атамана')}
     ${directionTile('facets', 'Другие грани', 'Ветром раскованные')}
-    <a class="artist-banner" href="https://eduardshilov.com/">
-      <img src="/assets/troika/shilov-promo.webp" width="560" height="415" loading="lazy" alt="">
-      <div class="tile-copy"><h3>Эдуард Шилов</h3><span class="tile-link">Официальный сайт</span></div>
-      <span class="arrow-mark" aria-hidden="true"></span>
-    </a>
   </div>
+  <a class="artist-banner" href="https://eduardshilov.com/">
+    <img src="/assets/troika/shilov-promo.webp" width="560" height="415" loading="lazy" alt="">
+    <div class="tile-copy"><h2>Эдуард Шилов</h2><span class="tile-link">Официальный сайт</span></div>
+    <span class="arrow-mark" aria-hidden="true"></span>
+  </a>
 </section>`;
 
 const hero = `<section class="hero" aria-labelledby="hero-title">
   <div class="hero-art" aria-hidden="true">
-    <picture><source media="(max-width:700px)" srcset="/assets/troika/concept-eagle-small.webp">
-    <img src="/assets/troika/concept-eagle.webp" width="1440" height="1006" alt="" fetchpriority="high"></picture>
+    <picture>
+      <source media="(max-width:700px)" srcset="/assets/troika/evening-mobile.webp">
+      <img src="/assets/troika/evening.webp" width="1774" height="887" alt="" fetchpriority="high">
+    </picture>
   </div>
   <div class="hero-content shell">
-    <div class="hero-copy">
-      <p class="hero-project">${brand}</p>
-      <h1 id="hero-title">Музыка <em>остаётся</em><br>в душе.</h1>
+    <div class="hero-intro">
+      <p class="hero-motto">Музыка остаётся в душе</p>
       <p class="slogan">Сила музыки, память и дух</p>
-      <figure class="hero-quote"><blockquote>«${motto}»</blockquote><figcaption>Псалом 50:17</figcaption></figure>
+    </div>
+    <div class="hero-title-block">
+      <h1 id="hero-title">${brand}</h1>
       <div class="buttons hero-actions">
         <a class="button primary" href="/music"><span class="play-mark" aria-hidden="true"></span> Слушать</a>
         <a class="button outlined" href="/video">Смотреть <span class="arrow-mark" aria-hidden="true"></span></a>
       </div>
     </div>
-    <div class="hero-emblem"><img class="emblem" src="/assets/troika/emblem.webp" width="400" height="400" alt="Герб ТРОiКА со свечой"></div>
   </div>
 </section>`;
 
@@ -199,6 +197,7 @@ function buildPages() {
 
 function layout({name, title, body, workerOrigin, turnstile, version, robots}) {
   const current = name === 'index' ? '/' : '/' + name;
+  const navLink = ([url, label]) => `<a href="${url}"${current === url ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · ${brand}</title><meta name="description" content="${title} на официальном сайте группы ТРОiКА РОК.">
@@ -210,11 +209,11 @@ ${workerOrigin ? '<link rel="preconnect" href="'+workerOrigin+'" crossorigin>' :
 </head><body data-page="${name}" data-worker="${workerOrigin}" data-turnstile="${turnstile}">
 <a class="skip-link" href="#main">Перейти к содержанию</a>
 <header class="header"><div class="shell bar">
-  <a href="/" class="brand"><img src="/assets/troika/emblem.webp" alt="" width="44" height="44">${brand}</a>
+  <a href="/" class="brand" aria-label="${brand} — главная"><img src="/assets/troika/emblem.webp" alt="" width="120" height="120"></a>
   <button aria-controls="nav" aria-expanded="false" class="menu button outlined" type="button"><span class="menu-mark" aria-hidden="true"></span>Меню</button>
   <nav id="nav" aria-label="Главное меню">
-    ${nav.map(([url,label])=>`<a href="${url}"${current === url ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
-    <a class="nav-game" href="/game"${current === '/game' ? ' aria-current="page"' : ''}>Угадай ноту</a>
+    <div class="nav-group">${nav.slice(0,3).map(navLink).join('')}</div>
+    <div class="nav-group">${nav.slice(3).map(navLink).join('')}<a class="nav-game" href="/game"${current === '/game' ? ' aria-current="page"' : ''}>Угадай ноту</a></div>
   </nav>
 </div></header>
 <main id="main">${body}</main>

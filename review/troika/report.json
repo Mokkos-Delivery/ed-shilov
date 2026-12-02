@@ -12,7 +12,7 @@
   ],
   "checks": [
     "Responsive landing and internal pages",
-    "Direct artist banner and keyboard navigation",
+    "Centered masthead, responsive directions, direct artist banner and keyboard navigation",
     "Release refresh, direction filter, search and favourites",
     "Audio plays, pauses and seeks, and the video opens with controls",
     "Five note rounds give visual feedback and show reward requirements",

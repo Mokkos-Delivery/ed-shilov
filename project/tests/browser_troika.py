@@ -139,20 +139,33 @@ try:
         page.on('pageerror', lambda error: errors.append(str(error)))
 
         page.goto(base + '/')
-        expect(page.get_by_role('heading', name='Музыка остаётся в душе.')).to_be_visible()
+        expect(page.get_by_role('heading', name='ТРОiКА РОК', exact=True)).to_be_visible()
+        expect(page.get_by_text('Музыка остаётся в душе', exact=True)).to_be_visible()
+        page.wait_for_function("document.querySelector('.hero-art img').naturalWidth > 0")
+        logo = page.locator('.bar > .brand')
+        box = logo.bounding_box()
+        assert abs(box['x'] + box['width'] / 2 - review_desktop['width'] / 2) < 2
+        first_tile = page.get_by_role('link', name='Казачьи песни')
+        second_tile = page.get_by_role('link', name='Другие грани')
+        assert abs(first_tile.bounding_box()['y'] - second_tile.bounding_box()['y']) < 2
         expect(page.get_by_role('link', name='Слушать', exact=True)).to_have_attribute('href', '/music')
         expect(page.get_by_role('link', name='Смотреть', exact=True)).to_have_attribute('href', '/video')
         banner = page.locator('.artist-banner')
         expect(banner).to_have_attribute('href', 'https://eduardshilov.com/')
         expect(banner.get_by_role('heading', name='Эдуард Шилов')).to_be_visible()
         assert page.locator('.hero-art').bounding_box()['x'] == 0
-        assert page.locator('.hero-copy').bounding_box()['x'] < page.locator('.hero-emblem').bounding_box()['x']
         expect(page.get_by_role('heading', name='Казачья песня')).to_be_visible()
         page.evaluate('document.fonts.ready')
         page.screenshot(path=str(OUT / 'desktop.png'), animations='disabled')
+        page.set_viewport_size({'width':1920,'height':1080})
+        page.screenshot(path=str(OUT / 'wide.png'), animations='disabled')
         banner.screenshot(path=str(OUT / 'banner.png'), animations='disabled')
         assert_no_overflow(page, '/', widths)
         page.set_viewport_size(review_mobile)
+        page.wait_for_function("document.querySelector('.hero-art img').currentSrc.includes('evening-mobile.webp')")
+        assert first_tile.bounding_box()['y'] < second_tile.bounding_box()['y'] < banner.bounding_box()['y']
+        page.evaluate("window.scrollTo(0,0)")
+        assert page.locator('.skip-link').evaluate("(link) => getComputedStyle(link).clipPath") == 'inset(50%)'
         page.screenshot(path=str(OUT / 'mobile.png'), full_page=True, animations='disabled')
         menu = page.get_by_role('button', name='Меню')
         menu.click()
@@ -232,7 +245,7 @@ try:
             'widths': widths,
             'checks': [
                 'Responsive landing and internal pages',
-                'Direct artist banner and keyboard navigation',
+                'Centered masthead, responsive directions, direct artist banner and keyboard navigation',
                 'Release refresh, direction filter, search and favourites',
                 'Audio plays, pauses and seeks, and the video opens with controls',
                 'Five note rounds give visual feedback and show reward requirements',
