@@ -13,8 +13,9 @@
   "checks": [
     "Responsive landing and internal pages",
     "Centered masthead, responsive directions, direct artist banner and keyboard navigation",
-    "Release refresh, direction filter, search and favourites",
+    "Release refresh, direction links, browser history, search and favourites",
     "Audio plays, pauses and seeks, and the video opens with controls",
+    "Gallery image opens and closes with the keyboard, and contact options are available",
     "Five note rounds give visual feedback and show reward requirements",
     "Analytics stays off by default"
   ],

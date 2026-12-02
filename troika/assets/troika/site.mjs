@@ -25,14 +25,8 @@ export async function service(path, options = {}) {
 
 const directions = {rock:'ТРОiКА РОК', cossack:'Казачьи песни', facets:'Другие грани'};
 const params = new URLSearchParams(location.search);
-const filter = document.querySelector('#filter');
-if (filter && Object.hasOwn(directions, params.get('direction'))) filter.value = params.get('direction');
-filter?.addEventListener('change', () => {
-  const url = new URL(location.href);
-  if (filter.value) url.searchParams.set('direction', filter.value); else url.searchParams.delete('direction');
-  history.replaceState(null, '', url);
-});
-
+const directionLinks = document.querySelectorAll('[data-direction]');
+let direction = '';
 const containers = Array.from(document.querySelectorAll('[data-catalogue]'));
 const lists = new Map();
 const revisions = new Map();
@@ -48,6 +42,27 @@ try {
   if (Array.isArray(values)) favourites = new Set(values);
 } catch {}
 let playingId = '';
+const photoDialog = document.querySelector('#photo-dialog');
+const fullPhoto = photoDialog?.querySelector('img');
+const photoStatus = document.querySelector('#photo-status');
+fullPhoto?.addEventListener('error', () => {
+  if (!photoDialog.open) return;
+  fullPhoto.hidden = true;
+  photoStatus.hidden = false;
+});
+photoDialog?.addEventListener('close', () => fullPhoto.removeAttribute('src'));
+
+function openPhoto(event, url, title) {
+  if (!photoDialog?.showModal || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  document.querySelector('#photo-title').textContent = title;
+  fullPhoto.alt = title;
+  fullPhoto.hidden = false;
+  photoStatus.hidden = true;
+  fullPhoto.src = url;
+  photoDialog.showModal();
+}
+
 const node = (tag, text, classes) => {
   const element = document.createElement(tag);
   if (text) element.textContent = text;
@@ -245,7 +260,15 @@ function otherCard(kind,item) {
     const photo = cover ? image(cover,kind==='photos' ? item.title : '') : null;
     if (photo) {
       photo.addEventListener('error',()=>photo.remove(),{once:true});
-      frame.append(photo);
+      if (kind === 'photos') {
+        const preview = link('', cover, 'photo-open');
+        preview.setAttribute('aria-label', 'Открыть фото · ' + item.title);
+        preview.append(photo, node('span', 'Увеличить', 'photo-expand'));
+        preview.addEventListener('click', event => openPhoto(event, cover, item.title));
+        frame.append(preview);
+      } else {
+        frame.append(photo);
+      }
     }
     if (kind==='videos' && url) {
       const status=node('p');
@@ -309,7 +332,7 @@ function render(container) {
   let items = lists.get(kind).filter(item => normalise(item.title).includes(query));
   const onlyFavourites = document.querySelector('#favourites')?.checked;
   if (kind === 'tracks') {
-    if (filter?.value) items = items.filter(item => item.direction === filter.value);
+    if (direction) items = items.filter(item => item.direction === direction);
     if (onlyFavourites) items = items.filter(item => favourites.has(item.id));
     if (document.querySelector('#sort')?.value === 'title') items.sort((a,b)=>a.title.localeCompare(b.title,'ru'));
     if (!player) {
@@ -320,7 +343,7 @@ function render(container) {
   if (kind === 'videos' && document.body.dataset.page === 'index') items = items.slice(0,2);
   writeCount(kind,items.length);
   if (!items.length) {
-    const message = query || filter?.value ? 'Материалы не найдены.'
+    const message = query || direction ? 'Материалы не найдены.'
       : onlyFavourites ? 'В избранном пока нет песен.' : 'Пока нет опубликованных материалов.';
     showMessage(container,message);
     return;
@@ -370,12 +393,37 @@ async function refresh() {
     }));
   } finally { pending = false; }
 }
-for (const input of document.querySelectorAll('#search,#filter,#sort,#favourites')) {
+function syncDirection() {
+  const value = new URLSearchParams(location.search).get('direction');
+  direction = Object.hasOwn(directions, value) ? value : '';
+  for (const control of directionLinks) {
+    if (control.dataset.direction === direction) control.setAttribute('aria-current', 'true');
+    else control.removeAttribute('aria-current');
+  }
+  containers.forEach(render);
+}
+if (directionLinks.length) {
+  for (const control of directionLinks) {
+    control.addEventListener('click', event => {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      if (control.dataset.direction === direction) return;
+      const url = new URL(location.href);
+      if (control.dataset.direction) url.searchParams.set('direction', control.dataset.direction);
+      else url.searchParams.delete('direction');
+      history.pushState(null, '', url);
+      syncDirection();
+    });
+  }
+  window.addEventListener('popstate', syncDirection);
+  setInterval(refresh, 15000);
+  syncDirection();
+}
+for (const input of document.querySelectorAll('#search,#sort,#favourites')) {
   input.addEventListener('input', () => containers.forEach(render));
 }
 refresh();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-if (filter) setInterval(refresh,15000);
 
 const consent = document.querySelector('#analytics-consent');
 const trackingBlocked = navigator.globalPrivacyControl || navigator.doNotTrack === '1';
@@ -428,6 +476,7 @@ if (booking && worker && document.body.dataset.turnstile) {
   booking.hidden = false;
   let token = '', challenge = '', widget, loaded = false, requestId = '';
   const result = document.querySelector('#booking-result');
+  const challengeBox = document.querySelector('#booking-challenge');
   const submit = booking.querySelector('button');
   const address = worker+'/api/applications';
   booking.addEventListener('focusin', () => {
@@ -437,7 +486,8 @@ if (booking && worker && document.body.dataset.turnstile) {
     script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.async=true;
     script.onload=()=>{
-      widget=window.turnstile.render('#booking-challenge',{sitekey:document.body.dataset.turnstile,action:'booking',
+      widget=window.turnstile.render(challengeBox,{sitekey:document.body.dataset.turnstile,action:'booking',
+        size:challengeBox.clientWidth < 300 ? 'compact' : 'normal',
         callback:value=>{challenge=value;},'expired-callback':()=>{challenge='';}});
     };
     script.onerror=()=>{loaded=false;result.textContent='Проверка недоступна. Вы можете написать нам на почту.';};

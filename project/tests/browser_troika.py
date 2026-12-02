@@ -88,6 +88,10 @@ videos = [
      'cover': '/troika/media/fixture-cover-video/hero-small.webp',
      'video720pUrl': '/troika/media/fixture-video-one/performance.webm'},
 ]
+photos = [
+    {'id': 'still', 'title': 'Иллюстрация для галереи', 'published': True,
+     'cover': '/troika/media/fixture-cover-photo/hero-small.webp'},
+]
 views = []
 wav = audio_fixture()
 webm = video_fixture()
@@ -107,6 +111,8 @@ try:
             if url.startswith(base) and request.resource_type == 'document':
                 response = request_route.fetch()
                 page_html = response.text().replace('data-worker=""', f'data-worker="{worker}"')
+                if urlsplit(url).path == '/contacts':
+                    page_html = page_html.replace('data-turnstile=""', 'data-turnstile="fixture"')
                 request_route.fulfill(response=response, body=page_html)
             elif url.startswith(worker):
                 parts = urlsplit(url)
@@ -125,9 +131,16 @@ try:
                         request_route.fulfill(path=PUBLIC / 'assets' / 'troika' / name, headers=headers, content_type='image/webp')
                     return
                 else:
-                    items = tracks if 'kind=tracks' in parts.query else videos if 'kind=videos' in parts.query else []
+                    catalogue = {'kind=tracks': tracks, 'kind=videos': videos, 'kind=photos': photos}
+                    items = catalogue.get(parts.query, [])
                     data = {'ok': True, 'seeded': True, 'items': items}
                 request_route.fulfill(json=data, headers=headers)
+            elif url.startswith('https://challenges.cloudflare.com/turnstile/v0/api.js?'):
+                request_route.fulfill(content_type='application/javascript', body="""
+                    window.turnstile = {
+                        render(target, options) { target.dataset.fixtureSize = options.size; return 0; }
+                    };
+                """)
             elif url.startswith(base):
                 request_route.continue_()
             else:
@@ -169,13 +182,15 @@ try:
         page.screenshot(path=str(OUT / 'mobile.png'), full_page=True, animations='disabled')
         menu = page.get_by_role('button', name='Меню')
         menu.click()
-        expect(page.get_by_role('navigation').get_by_role('link', name='О проекте')).to_be_visible()
+        expect(page.locator('#nav').get_by_role('link', name='О проекте')).to_be_visible()
         page.keyboard.press('Escape')
         expect(menu).to_have_attribute('aria-expanded', 'false')
         expect(menu).to_be_focused()
 
         page.get_by_role('link', name='Казачьи песни').click()
-        expect(page.locator('#filter')).to_have_value('cossack')
+        cossack = page.get_by_role('link', name='Казачьи песни')
+        all_directions = page.get_by_role('link', name='Все направления')
+        expect(cossack).to_have_attribute('aria-current', 'true')
         expect(page.get_by_role('heading', name='Казачья песня')).to_be_visible()
         expect(page.get_by_role('heading', name='Другая песня')).to_have_count(0)
         tracks.insert(0, {'id': 'new', 'title': 'Новый релиз', 'direction': 'cossack', 'published': True})
@@ -206,23 +221,54 @@ try:
         assert not views
 
         search.fill('')
-        page.locator('#filter').select_option('')
+        all_directions.click()
+        expect(all_directions).to_have_attribute('aria-current', 'true')
+        assert urlsplit(page.url).query == ''
         expect(page.get_by_role('heading', name='Другая песня')).to_be_visible()
+        page.go_back()
+        expect(cossack).to_have_attribute('aria-current', 'true')
+        expect(page.get_by_role('heading', name='Другая песня')).to_have_count(0)
+        expect(page.locator('#player-time')).to_have_text('0:04 / 0:08')
+        all_directions.click()
         page.set_viewport_size(review_desktop)
         page.screenshot(path=str(OUT / 'music.png'), full_page=True, animations='disabled')
         assert_no_overflow(page, '/music', widths)
         page.set_viewport_size(review_mobile)
         assert page.locator('#player-toggle').bounding_box()['height'] >= 44
 
+        page.set_viewport_size(review_desktop)
         page.goto(base + '/video')
-        page.get_by_role('button', name='Смотреть · Запись выступления').click()
+        video = page.get_by_role('button', name='Смотреть · Запись выступления')
+        expect(video).to_be_visible()
+        page.screenshot(path=str(OUT / 'video.jpg'), full_page=True, animations='disabled', quality=86)
+        video.click()
         expect(page.locator('.media-frame video')).to_be_visible()
         page.wait_for_function("document.querySelector('.media-frame video')?.readyState >= 2")
         assert_no_overflow(page, '/video', [320, 768, 1920])
 
         for path in ['/about', '/contacts', '/gallery', '/privacy', '/news']:
+            page.set_viewport_size(review_desktop)
             page.goto(base + path)
             expect(page.locator('h1')).to_be_visible()
+            if path in ['/about', '/contacts']:
+                page.screenshot(path=str(OUT / (path[1:] + '.jpg')), full_page=True, animations='disabled', quality=86)
+            if path == '/contacts':
+                expect(page.get_by_role('link', name='troikaband@mail.ru').first).to_have_attribute('href', 'mailto:troikaband@mail.ru')
+                expect(page.get_by_role('heading', name='Заявка на выступление')).to_be_visible()
+                page.set_viewport_size({'width': 320, 'height': 844})
+                page.get_by_role('textbox', name='Имя').focus()
+                expect(page.locator('#booking-challenge')).to_have_attribute('data-fixture-size', 'compact')
+            if path == '/gallery':
+                preview = page.get_by_role('link', name='Открыть фото · Иллюстрация для галереи')
+                preview.focus()
+                page.keyboard.press('Enter')
+                dialog = page.get_by_role('dialog', name='Иллюстрация для галереи')
+                expect(dialog).to_be_visible()
+                page.wait_for_function("document.querySelector('#photo-dialog img').naturalWidth > 0")
+                page.screenshot(path=str(OUT / 'gallery.jpg'), animations='disabled', quality=86)
+                page.keyboard.press('Escape')
+                expect(dialog).to_be_hidden()
+                expect(preview).to_be_focused()
             assert_no_overflow(page, path, [320, 768, 1920])
 
         page.goto(base + '/game')
@@ -246,8 +292,9 @@ try:
             'checks': [
                 'Responsive landing and internal pages',
                 'Centered masthead, responsive directions, direct artist banner and keyboard navigation',
-                'Release refresh, direction filter, search and favourites',
+                'Release refresh, direction links, browser history, search and favourites',
                 'Audio plays, pauses and seeks, and the video opens with controls',
+                'Gallery image opens and closes with the keyboard, and contact options are available',
                 'Five note rounds give visual feedback and show reward requirements',
                 'Analytics stays off by default'
             ],
