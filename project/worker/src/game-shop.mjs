@@ -3,7 +3,7 @@ import {fetchHeaders,readJSON} from './http.mjs';
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const product='troika-ear-training-v1';
 const lessons=[
-  {title:'Ноты в другой октаве',mode:'notes',notes:[60,62,64,65,67,69,71],wave:'triangle'},
+  {title:'Ноты в другой октаве',mode:'notes',notes:[72,74,76,77,79,81,83],wave:'triangle'},
   {title:'Интервалы',mode:'interval',notes:[2,4,5,7,9,12],wave:'sine'},
   {title:'Мажор и минор',mode:'chord',notes:[3,4],wave:'triangle'}
 ];

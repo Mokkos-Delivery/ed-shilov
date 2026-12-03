@@ -46,6 +46,25 @@ export function localConfiguration(root){return {
   worker:readJSON(path.join(root,'worker/wrangler.jsonc'),readJSON(path.join(root,'worker/wrangler.example.jsonc'))),
   secrets:readSecrets(root)
 };}
+export function troikaChecks({settings, worker}){
+  const {troikaHostingSite, troikaUploadFolderId, uploadFolderId} = settings;
+  const hostingProject = settings.troikaHostingProjectId || projectId;
+  const vars = worker.vars || {};
+  const origins = String(vars.ALLOWED_ORIGINS || '').split(',').map(value => value.trim());
+  return [
+    {key:'troikaHostingProjectId', ready:/^[a-z][a-z0-9-]{4,62}$/.test(hostingProject),
+      message:'Укажите корректный ID проекта Firebase в troikaHostingProjectId.'},
+    {key:'troikaHostingSite', ready:/^[a-z][a-z0-9-]{4,62}$/.test(troikaHostingSite || '') && troikaHostingSite !== projectId,
+      message:'В settings.json укажите ID отдельного Hosting ТРОiКА в troikaHostingSite.'},
+    {key:'troikaUploadFolderId', ready:/^[A-Za-z0-9_-]{10,160}$/.test(troikaUploadFolderId || '') && troikaUploadFolderId !== uploadFolderId,
+      message:'В settings.json укажите ID отдельной папки Диска ТРОiКА в troikaUploadFolderId.'},
+    {key:'TROIKA_UPLOAD_FOLDER_ID', ready:Boolean(troikaUploadFolderId && vars.TROIKA_UPLOAD_FOLDER_ID === troikaUploadFolderId),
+      message:'В worker/wrangler.jsonc укажите в vars.TROIKA_UPLOAD_FOLDER_ID тот же ID, что и в troikaUploadFolderId.'},
+    {key:'troikaOrigins', ready:origins.includes('https://troika.band') && origins.includes('https://' + troikaHostingSite + '.web.app'),
+      message:'В vars.ALLOWED_ORIGINS добавьте https://troika.band и адрес Hosting ТРОiКА с доменом .web.app.'}
+  ].map(check => ({...check, feature:'troika'}));
+}
+
 export function readiness({settings,worker,secrets}){
   const checks=[],add=(key,ready,feature)=>checks.push({key,ready:!!ready,feature});
   const origin=value=>{try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash?url.origin:null;}catch{return null;}};

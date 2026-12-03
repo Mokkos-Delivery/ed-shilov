@@ -104,6 +104,7 @@ function complete(){
   $('#hear').disabled=true;
   $('#practice').hidden=false;
   renderRewards();
+  $('#practice').focus();
 }
 function answer(value){
   if(!state.heard||state.answered)return;
@@ -157,25 +158,43 @@ renderRewards();
 let player=storage.read('shop-player',''),order=storage.read('shop-order','');
 let checkoutBusy=false;
 const paymentStatus=text=>{$('#payment-result').textContent=text;};
+const checkout = $('#checkout');
+const checkPayment = $('#check-payment');
+const resumePayment = $('#resume-payment');
+function showOrder(result) {
+  const ended = ['canceled', 'refunded'].includes(result.status);
+  const paid = result.status === 'paid';
+  const resumeURL = result.status === 'pending' ? result.confirmationURL : '';
+  if (resumeURL) resumePayment.href = resumeURL;
+  else resumePayment.removeAttribute('href');
+  resumePayment.hidden = !resumeURL;
+  checkout.hidden = paid || result.status === 'pending';
+  checkPayment.hidden = ended || paid;
+  if (ended) {
+    storage.save('shop-order', '');
+    order = '';
+    const url = new URL(location.href);
+    url.searchParams.delete('order');
+    history.replaceState(null, '', url);
+  }
+  $('#lessons').replaceChildren(...(paid ? result.lessons.map(lesson => reward(lesson.title, lesson)) : []));
+  const messages = {
+    paid: 'Оплата подтверждена. Выберите урок.',
+    canceled: 'Оплата отменена. Можно начать заново.',
+    refunded: 'Платёж возвращён.',
+    pending: 'Оплата ещё ожидает подтверждения.',
+    creating: 'Заказ ещё создаётся. Можно повторить отправку с той же почтой.'
+  };
+  paymentStatus(messages[result.status] || 'Статус заказа уточняется.');
+}
 async function status(){
   if(!player||!order||checkoutBusy)return;
-  checkoutBusy=true;
+  checkoutBusy = checkPayment.disabled = true;
+  paymentStatus('Проверяем оплату…');
   try{
-    const result=await service('game/order?id='+encodeURIComponent(order),{headers:{Authorization:'Bearer '+player}});
-    if(result.status==='paid'){
-      paymentStatus('Оплата подтверждена. Выберите урок.');
-      $('#checkout').hidden=true;
-      $('#lessons').replaceChildren(...result.lessons.map(lesson=>reward(lesson.title,lesson)));
-    }else if(result.status==='canceled'||result.status==='refunded'){
-      paymentStatus(result.status==='refunded'?'Платёж возвращён.':'Оплата отменена. Можно начать заново.');
-      storage.save('shop-order','');order='';
-      history.replaceState(null,'',location.pathname);
-      $('#check-payment').hidden=true;
-      $('#checkout').hidden=false;
-      $('#lessons').replaceChildren();
-    }else paymentStatus('Оплата ещё ожидает подтверждения.');
+    showOrder(await service('game/order?id='+encodeURIComponent(order),{headers:{Authorization:'Bearer '+player}}));
   }catch(error){paymentStatus(error.message);}
-  finally{checkoutBusy=false;}
+  finally{checkoutBusy = checkPayment.disabled = false;}
 }
 async function openShop(){
   try{
@@ -183,27 +202,27 @@ async function openShop(){
     if(!shop.enabled)return;
     $('#shop').hidden=false;
     $('#buy').textContent=(shop.test?'Тестовая оплата · ':'Купить за ')+shop.amount+' ₽';
-    $('#check-payment').hidden=!order;
-    $('#check-payment').onclick=status;
-    $('#checkout').onsubmit=async event=>{
+    checkPayment.hidden=!order;
+    checkPayment.onclick=status;
+    checkout.onsubmit=async event=>{
       event.preventDefault();
       if(checkoutBusy)return;
       checkoutBusy=true;$('#buy').disabled=true;
+      paymentStatus('Готовим оплату…');
       try{
         player ||= crypto.randomUUID();order ||= crypto.randomUUID();
         if(!storage.save('shop-player',player)||!storage.save('shop-order',order))throw new Error('Для покупки разрешите сохранение данных сайта в браузере.');
         const result=await service('game/checkout',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+player},
           body:JSON.stringify({id:order,email:new FormData(event.target).get('email')})});
-        $('#check-payment').hidden=false;
-        if(result.confirmationURL)location.assign(result.confirmationURL);
-        else if(result.status==='paid'){
-          paymentStatus('Оплата подтверждена. Выберите урок.');
-          $('#checkout').hidden=true;
-          $('#lessons').replaceChildren(...result.lessons.map(lesson=>reward(lesson.title,lesson)));
-        }else paymentStatus('Оплата ещё ожидает подтверждения.');
-      }catch(error){paymentStatus(error.message);}
+        showOrder(result);
+        if(!resumePayment.hidden)location.assign(resumePayment.href);
+      }catch(error){
+        checkPayment.hidden=!order;
+        paymentStatus(error.message);
+      }
       finally{checkoutBusy=false;$('#buy').disabled=false;}
     };
+    if(order && new URLSearchParams(location.search).get('order')===order) $('#shop').scrollIntoView();
     await status();
   }catch{}
 }

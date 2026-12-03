@@ -13,9 +13,26 @@ test('Public catalogue uses anonymous published-only queries, coalesces reads an
   return Response.json(visible?[{document:doc('song')},{document:doc('private',false)}]:[]);
  },()=>now);
  const replies=await Promise.all(Array.from({length:6},()=>read('tracks',env)));assert.equal(calls,2);assert.equal(replies[0].items.length,1);
+ for(const value of replies){assert.equal(value.checkedAt,now);assert.equal(value,replies[0]);}
  await read('tracks',env);assert.equal(calls,3);
  visible=false;revision='hidden';assert.deepEqual((await read('tracks',env)).items,[]);assert.equal(calls,5);
  now+=15001;await read('tracks',env);assert.equal(calls,7);
+});
+test('Parallel catalogues share one settings read within a site and keep site revisions separate',async()=>{
+ const settingsReads=[];
+ const read=createCatalogueReader(async(url,options)=>{
+  if(url.endsWith('/settings/public')){
+   settingsReads.push(url);
+   return Response.json({fields:{catalogueSeeded:{booleanValue:true},catalogueRevision:{stringValue:url.includes('/sites/troika')?'troika':'eduard'}}});
+  }
+  const {structuredQuery}=JSON.parse(options.body);
+  return Response.json([{document:doc(structuredQuery.from[0].collectionId)}]);
+ });
+ const troika={...env,CATALOGUE_SITE:'troika'};
+ const data=await Promise.all([read('tracks',troika),read('videos',troika),read('tracks',env)]);
+ assert.equal(settingsReads.length,2);
+ assert.deepEqual(data.map(value=>value.revision),['troika','troika','eduard']);
+ assert.deepEqual(data.map(value=>value.items[0].id),['tracks','videos','tracks']);
 });
 test('Unavailable or incomplete catalogues are not cached as successful empty catalogues',async()=>{
  let fail=true;

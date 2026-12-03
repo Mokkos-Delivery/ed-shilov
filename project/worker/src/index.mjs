@@ -30,8 +30,11 @@ async function publicDoc(collection,id,env,net) {
   if(cached && cached.expires>Date.now()) return cached.value;
   const url=`https://firestore.googleapis.com/v1/projects/${env.PROJECT_ID}/databases/(default)/documents${sitePath(env)}/${collection}/${encodeURIComponent(id)}`;
   const response=await fetchHeaders(net,url);
-  if(response.status===403||response.status===404)return null;
-  if(!response.ok)throw Error('catalogue unavailable');
+  if(!response.ok){
+    await response.body?.cancel();
+    if(response.status===403||response.status===404)return null;
+    throw Error('catalogue unavailable');
+  }
   const value=docFields(await readJSON(response,512*1024));
   // Only a short positive cache. Unlisted/private IDs never use a static fallback.
   if(value.published===true){if(catalogueCache.size>=1500)catalogueCache.clear();catalogueCache.set(key,{value,expires:Date.now()+15000});}
@@ -147,6 +150,7 @@ async function adminReadiness(request,env,net){
 }
 export function createWorker(net=fetch,options={}) {
   const readCatalogue=createCatalogueReader(net);
+  const cachedSnapshots=new WeakSet();
   return {async fetch(request,bindings,ctx) {
     const url=new URL(request.url);
     const troika=url.pathname.startsWith('/troika/');
@@ -174,8 +178,14 @@ export function createWorker(net=fetch,options={}) {
         else if(!['tracks','videos','news','photos'].includes(kind))result=reply({error:'Invalid catalogue'},400);
         else{
           const data=await readCatalogue(kind,env);
-          // Reuse the same published records just read through visitor rules.
-          if(data.seeded){if(catalogueCache.size+data.items.length>3000)catalogueCache.clear();for(const item of data.items)catalogueCache.set(env.PROJECT_ID+sitePath(env)+'/'+kind+'/'+item.id,{value:item,expires:data.checkedAt+15000});}
+          if(!cachedSnapshots.has(data)){
+            cachedSnapshots.add(data);
+            const prefix=env.PROJECT_ID+sitePath(env)+'/'+kind+'/';
+            // Invalidate media authorization for entries removed from this catalogue.
+            for(const key of catalogueCache.keys())if(key.startsWith(prefix))catalogueCache.delete(key);
+            if(catalogueCache.size+data.items.length>3000)catalogueCache.clear();
+            for(const item of data.items)catalogueCache.set(prefix+item.id,{value:item,expires:data.checkedAt+15000});
+          }
           if(data.seeded&&data.items.length&&['tracks','videos'].includes(kind)&&env.DRIVE_SERVICE_ACCOUNT_JSON&&ctx?.waitUntil)ctx.waitUntil(driveToken(env,net).catch(()=>{}));
           result=reply(data);
         }

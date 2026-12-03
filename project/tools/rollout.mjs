@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {createHash,randomBytes} from 'node:crypto';
-import {localConfiguration,readJSON,readiness,projectId,ownerUid} from './project-config.mjs';
+import {localConfiguration,readJSON,readiness,troikaChecks,projectId,ownerUid} from './project-config.mjs';
 import {socialTargets} from '../worker/src/social-targets.mjs';
 
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -32,9 +32,15 @@ try{
     if(args.includes('--init'))save(path.join(root,'credentials/worker-secrets.json'),config.secrets);
     console.log('Local configuration prepared. No deployment or account changes. Secret values are not printed.');
   }else if(action==='doctor'){
-    if(args.some(x=>x!=='--strict'))throw Error('Unknown argument.');
-    const report=readiness(localConfiguration(root));save(path.join(root,'deployment-readiness.json'),report);
-    for(const check of report.checks)console.log((check.ready?'OK      ':'MISSING ')+check.feature+': '+check.key);
+    if(args.some(x=>!['--strict','--troika'].includes(x)))throw Error('Unknown argument.');
+    const config=localConfiguration(root),report=readiness(config);
+    if(args.includes('--troika')){
+      report.checks.push(...troikaChecks(config));
+      report.ready=report.checks.every(check=>check.ready);
+    }
+    save(path.join(root,'deployment-readiness.json'),report);
+    for(const check of report.checks)console.log((check.ready?'OK      ':'MISSING ')+check.feature+': '+check.key+
+      (!check.ready&&check.message?' — '+check.message:''));
     console.log(report.ready?'Local configuration complete; live checks still required.':'Configure missing fields before deployment. No external services were called.');
     if(args.includes('--strict')&&!report.ready)process.exitCode=1;
   }else if(['worker','secrets','hosting','troika'].includes(action)){
@@ -43,6 +49,10 @@ try{
     else{
       const config=localConfiguration(root),report=readiness(config);
       if(!report.ready)throw Error('Missing configuration: '+report.checks.filter(x=>!x.ready).map(x=>x.key).join(', '));
+      if(action==='troika'){
+        const problems=troikaChecks(config).filter(check=>!check.ready);
+        if(problems.length)throw Error(problems.map(check=>check.message).join('\n'));
+      }
       if(action==='worker')run('node_modules/wrangler/bin/wrangler.js',['deploy','--config','worker/wrangler.jsonc']);
       if(action==='secrets')run('node_modules/wrangler/bin/wrangler.js',['secret','bulk','--config','worker/wrangler.jsonc'],{input:JSON.stringify(config.secrets)});
       if(action==='hosting'||action==='troika'){
@@ -50,20 +60,12 @@ try{
         const proof=readJSON(path.join(root,'firestore-deployment.json'),{});
         const hash=createHash('sha256').update(fs.readFileSync(path.join(root,'firestore.generated.rules'))).digest('hex');
         if(proof.project!==projectId||proof.ownerUid!==ownerUid||proof.sha256!==hash||!proof.deployedSourceMatches)throw Error('Publish and verify the current Firestore rules first.');
-        const args=['deploy','--only','hosting','--project',projectId];
+        const hostingProject=action==='troika'?config.settings.troikaHostingProjectId||projectId:projectId;
+        const deployArgs=['deploy','--only','hosting','--project',hostingProject];
         if(action==='troika'){
-          const {troikaHostingSite,troikaUploadFolderId,uploadFolderId}=config.settings;
-          const hostingProject=config.settings.troikaHostingProjectId||projectId;
-          if(!/^[a-z][a-z0-9-]{4,62}$/.test(hostingProject))throw Error('Неверный troikaHostingProjectId.');
-          const vars=config.worker.vars||{};
-          const origins=String(vars.ALLOWED_ORIGINS||'').split(',').map(value=>value.trim());
-          if(!/^[a-z][a-z0-9-]{4,62}$/.test(troikaHostingSite||'')||troikaHostingSite===projectId)throw Error('Укажите отдельный troikaHostingSite в settings.json.');
-          if(!/^[A-Za-z0-9_-]{10,160}$/.test(troikaUploadFolderId||'')||troikaUploadFolderId===uploadFolderId||troikaUploadFolderId!==vars.TROIKA_UPLOAD_FOLDER_ID)throw Error('Настройте отдельную папку Диска ТРОiКА в settings.json и Worker.');
-          if(!origins.includes('https://troika.band')||!origins.includes('https://'+troikaHostingSite+'.web.app'))throw Error('Добавьте troika.band и Firebase Hosting адрес ТРОiКА в ALLOWED_ORIGINS.');
-          args[4]=hostingProject;
-          args.push('--config','firebase.troika.json');
+          deployArgs.push('--config','firebase.troika.json');
         }
-        run('node_modules/firebase-tools/lib/bin/firebase.js',args);
+        run('node_modules/firebase-tools/lib/bin/firebase.js',deployArgs);
       }
     }
   }else if(action==='bundle'){

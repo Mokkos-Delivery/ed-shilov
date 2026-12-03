@@ -36,6 +36,7 @@ export async function service(path, options = {}) {
 
 const directions = {rock:'ТРОiКА РОК', cossack:'Казачьи песни', facets:'Другие грани'};
 const params = new URLSearchParams(location.search);
+const home = document.body.dataset.page === 'index';
 const directionLinks = document.querySelectorAll('[data-direction]');
 let direction = '';
 const containers = Array.from(document.querySelectorAll('[data-catalogue]'));
@@ -48,15 +49,21 @@ const playerToggle = document.querySelector('#player-toggle');
 const playerSeek = document.querySelector('#player-seek');
 const playerTime = document.querySelector('#player-time');
 const playerStatus = document.querySelector('#player-status');
+const playerClose = document.querySelector('#player-close');
 let favourites = new Set();
 try {
   const values = JSON.parse(localStorage.getItem('troika-favourites') || '[]');
   if (Array.isArray(values)) favourites = new Set(values);
 } catch {}
 let playingId = '';
+let playingSources = [];
+let sourceIndex = 0;
 const photoDialog = document.querySelector('#photo-dialog');
 const fullPhoto = photoDialog?.querySelector('img');
 const photoStatus = document.querySelector('#photo-status');
+const photoControls = photoDialog?.querySelector('.photo-controls');
+let galleryPhotos = [];
+let photoIndex = 0;
 fullPhoto?.addEventListener('error', () => {
   if (!photoDialog.open) return;
   fullPhoto.hidden = true;
@@ -64,14 +71,37 @@ fullPhoto?.addEventListener('error', () => {
 });
 photoDialog?.addEventListener('close', () => fullPhoto.removeAttribute('src'));
 
-function openPhoto(event, url, title) {
-  if (!photoDialog?.showModal || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
+function showPhoto() {
+  const {url, title} = galleryPhotos[photoIndex];
   document.querySelector('#photo-title').textContent = title;
+  document.querySelector('#photo-count').textContent = `${photoIndex + 1} из ${galleryPhotos.length}`;
+  photoControls.hidden = galleryPhotos.length < 2;
   fullPhoto.alt = title;
   fullPhoto.hidden = false;
   photoStatus.hidden = true;
   fullPhoto.src = url;
+}
+function movePhoto(step) {
+  photoIndex = (photoIndex + step + galleryPhotos.length) % galleryPhotos.length;
+  showPhoto();
+}
+photoControls?.querySelector('#photo-previous').addEventListener('click', () => movePhoto(-1));
+photoControls?.querySelector('#photo-next').addEventListener('click', () => movePhoto(1));
+photoDialog?.addEventListener('keydown', event => {
+  if (galleryPhotos.length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  movePhoto(event.key === 'ArrowRight' ? 1 : -1);
+});
+
+function openPhoto(event, item) {
+  if (!photoDialog?.showModal || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  galleryPhotos = lists.get('photos')
+    .map(photo => ({...photo, url: mediaURL(photo.cover || photo.coverUrl)}))
+    .filter(photo => photo.url);
+  photoIndex = galleryPhotos.findIndex(photo => photo.id === item.id);
+  if (photoIndex === -1) return;
+  event.preventDefault();
+  showPhoto();
   photoDialog.showModal();
 }
 
@@ -84,6 +114,9 @@ const node = (tag, text, classes) => {
 function mediaURL(value, mode = '') {
   if (!worker || typeof value !== 'string' || !/^\/troika\/media\/[\w-]{10,160}\/[^/?#]+$/.test(value)) return '';
   return worker + value + (mode ? '?' + mode + '=1' : '');
+}
+function streamSources(paths) {
+  return [...new Set(paths.map(path => mediaURL(path, 'stream')).filter(Boolean))];
 }
 function link(text, href, classes = 'button outlined') {
   const control = node('a', text, classes);
@@ -132,47 +165,76 @@ function updatePlayingState() {
   playerToggle.setAttribute('aria-label', text);
   for (const control of document.querySelectorAll('[data-track-play]')) {
     const current = control.dataset.trackPlay === playingId;
-    control.textContent = current && running ? 'Пауза' : 'Слушать';
-    control.setAttribute('aria-label', control.textContent + ' · ' + control.dataset.title);
+    const label = current && running ? 'Пауза' : 'Слушать';
+    control.querySelector('.play-label').textContent = label;
+    control.setAttribute('aria-label', label + ' · ' + control.dataset.title);
+    control.classList.toggle('is-playing', current && running);
     control.closest('.track').classList.toggle('is-current', current);
   }
 }
-async function startPlayback() {
+async function startPlayback(message = 'Загрузка…') {
   const source = player.src;
-  playerStatus.textContent = 'Загрузка…';
+  playerStatus.textContent = message;
   try {
     await player.play();
     if (player.src === source) playerStatus.textContent = '';
   } catch (error) {
-    if (error.name !== 'AbortError' && player.src === source) {
+    if (error.name !== 'AbortError' && player.src === source && !player.error) {
       playerStatus.textContent = 'Не удалось начать воспроизведение. Попробуйте ещё раз.';
     }
   }
 }
-function play(item, url, cover) {
+function togglePlayback() {
+  if (!player.paused && !player.ended) {
+    player.pause();
+    return;
+  }
+  if (player.error) {
+    sourceIndex = 0;
+    player.src = playingSources[sourceIndex];
+  }
+  for (const video of document.querySelectorAll('video')) video.pause();
+  void startPlayback();
+}
+function play(item, sources, cover) {
   playerPanel.hidden = false;
-  if (playingId === item.id && player.src === url) {
-    if (player.paused || player.ended) void startPlayback();
-    else player.pause();
+  if (playingId === item.id) {
+    if (player.error) playingSources = sources;
+    togglePlayback();
     return;
   }
   playingId = item.id;
-  player.src = url;
+  playingSources = sources;
+  sourceIndex = 0;
+  resetPlaybackMeasurement();
+  player.src = sources[sourceIndex];
   document.querySelector('#now-playing').textContent = item.title;
   const artwork = document.querySelector('#player-cover');
   artwork.hidden = !cover;
   if (cover) artwork.src = cover; else artwork.removeAttribute('src');
   updatePlayingState();
   updateTimeline();
+  for (const video of document.querySelectorAll('video')) video.pause();
   void startPlayback();
+}
+function stopPlayback(returnFocus = false) {
+  const track = document.getElementById('track-' + playingId);
+  playingId = '';
+  playingSources = [];
+  resetPlaybackMeasurement();
+  player.pause();
+  player.removeAttribute('src');
+  player.load();
+  playerStatus.textContent = '';
+  playerPanel.hidden = true;
+  updatePlayingState();
+  if (returnFocus) (track?.querySelector('[data-track-play]') || document.querySelector('#main')).focus();
 }
 if (player) {
   const cover = document.querySelector('#player-cover');
   cover.addEventListener('error', () => { cover.hidden = true; });
-  playerToggle.addEventListener('click', () => {
-    if (player.paused || player.ended) void startPlayback();
-    else player.pause();
-  });
+  playerToggle.addEventListener('click', togglePlayback);
+  playerClose.addEventListener('click', () => stopPlayback(true));
   playerSeek.addEventListener('input', () => {
     if (!playerSeek.disabled) player.currentTime = Number(playerSeek.value);
   });
@@ -186,7 +248,13 @@ if (player) {
   player.addEventListener('playing', () => { playerStatus.textContent = ''; });
   player.addEventListener('pause', () => { playerStatus.textContent = ''; });
   player.addEventListener('error', () => {
-    if (player.getAttribute('src')) playerStatus.textContent = 'Аудио недоступно. Попробуйте ещё раз.';
+    if (!player.getAttribute('src') || !player.error) return;
+    if (sourceIndex + 1 < playingSources.length) {
+      player.src = playingSources[++sourceIndex];
+      void startPlayback('Пробуем другую версию записи…');
+    } else {
+      playerStatus.textContent = 'Аудио недоступно. Нажмите «Воспроизвести», чтобы повторить.';
+    }
   });
 }
 
@@ -205,23 +273,23 @@ function trackCard(item) {
   if (Object.hasOwn(directions, item.direction)) copy.append(node('small', directions[item.direction]));
 
   const controls = node('div', '', 'track-actions');
-  if (!player) {
+  const quality = navigator.connection?.saveData ? ['128','192'] : ['192','128'];
+  const sources = streamSources([...quality.map(key => item.qualities?.[key]), item.audio_mp3, item.audio_wav]);
+  if (sources.length) {
+    const listen = button('', () => play(item, sources, cover), 'button primary track-play');
+    listen.dataset.trackPlay = item.id;
+    listen.dataset.title = item.title;
+    listen.append(decorativeMark('play-mark'), node('span', 'Слушать', 'play-label'));
+    controls.append(listen);
+  } else controls.append(node('small', 'Аудио пока недоступно.', 'availability'));
+
+  if (home) {
     const open = link('К песне', '/music?track=' + encodeURIComponent(item.id));
     open.setAttribute('aria-label', 'К песне · ' + item.title);
     open.append(decorativeMark('arrow-mark'));
     controls.append(open);
   } else {
-    const quality = navigator.connection?.saveData ? ['128','192'] : ['192','128'];
     const original = mediaURL(item.audio_mp3,'download') || mediaURL(item.audio_wav,'download');
-    const url = quality.map(key=>mediaURL(item.qualities?.[key],'stream')).find(Boolean)
-      || mediaURL(item.audio_mp3,'stream') || mediaURL(item.audio_wav,'stream');
-    if (url) {
-      const listen = button('Слушать', () => play(item,url,cover), 'button');
-      listen.dataset.trackPlay = item.id;
-      listen.dataset.title = item.title;
-      controls.append(listen);
-    } else controls.append(node('small', 'Аудио пока недоступно.', 'availability'));
-
     const toggle = () => {
       if (favourites.has(item.id)) favourites.delete(item.id);
       else favourites.add(item.id);
@@ -263,12 +331,32 @@ function trackCard(item) {
 function otherCard(kind,item) {
   const card = node('article', '', 'card media-card');
   const cover = mediaURL(item.cover || item.coverUrl);
-  const url = [item.video720pUrl,item.video1080pUrl,item.videoUrl,item.url]
-    .map(value=>mediaURL(value,'stream')).find(Boolean);
+  const sources = streamSources([item.video720pUrl, item.video1080pUrl, item.videoUrl, item.url]);
   const copy = node('div','','media-copy');
   copy.append(node('h3',item.title));
-  if (kind==='news' && item.excerpt) copy.append(node('p',item.excerpt));
-  if (cover || (kind==='videos' && url)) {
+  if (kind === 'news') {
+    const excerpt = typeof item.excerpt === 'string' ? item.excerpt.trim() : '';
+    if (excerpt) copy.append(node('p', excerpt));
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(item.date || '') ? Date.parse(item.date) : NaN;
+    if (Number.isFinite(date)) {
+      const label = new Intl.DateTimeFormat('ru', {dateStyle: 'long', timeZone: 'UTC'}).format(date);
+      const time = node('time', label, 'news-date');
+      time.dateTime = item.date;
+      copy.prepend(time);
+    }
+    if (typeof item.content === 'string' && item.content.trim()) {
+      const content = node('template');
+      content.innerHTML = item.content;
+      const paragraphs = [...content.content.querySelectorAll('p')]
+        .map(el => el.textContent.trim()).filter(Boolean);
+      if (paragraphs.length && (paragraphs.length > 1 || paragraphs[0] !== excerpt)) {
+        const details = node('details', '', 'news-body');
+        details.append(node('summary', 'Читать полностью'), ...paragraphs.map(text => node('p', text)));
+        copy.append(details);
+      }
+    }
+  }
+  if (cover || (kind === 'videos' && sources.length)) {
     const frame = node('div','','media-frame');
     const photo = cover ? image(cover,kind==='photos' ? item.title : '') : null;
     if (photo) {
@@ -277,36 +365,49 @@ function otherCard(kind,item) {
         const preview = link('', cover, 'photo-open');
         preview.setAttribute('aria-label', 'Открыть фото · ' + item.title);
         preview.append(photo, node('span', 'Увеличить', 'photo-expand'));
-        preview.addEventListener('click', event => openPhoto(event, cover, item.title));
+        preview.addEventListener('click', event => openPhoto(event, item));
         frame.append(preview);
       } else {
         frame.append(photo);
       }
     }
-    if (kind==='videos' && url) {
+    if (kind === 'videos' && sources.length) {
       const status=node('p');
       status.setAttribute('role','status');
       const open=button('',()=>{
         const video=node('video');
         video.controls=true;
         video.playsInline=true;
+        video.setAttribute('aria-label', item.title);
         if (cover) video.poster=cover;
         player?.pause();
         for (const other of document.querySelectorAll('video')) other.pause();
-        status.textContent='';
-        const failed=()=>{
-          if (!frame.contains(video)) return;
-          status.textContent='Видео не загрузилось. Попробуйте ещё раз.';
-          frame.replaceChildren(...(photo?[photo,open]:[open]));
-          open.focus();
+        let attempt = 0;
+        const start = () => {
+          const source = sources[attempt];
+          video.src = source;
+          status.textContent = attempt ? 'Пробуем другую версию видео…' : 'Загрузка видео…';
+          video.play().catch(error => {
+            if (error.name !== 'AbortError' && !video.error && video.src === source && video.isConnected) {
+              status.textContent = 'Нажмите «Воспроизвести» в плеере.';
+            }
+          });
         };
-        video.addEventListener('error',failed,{once:true});
-        video.src=url;
+        video.addEventListener('playing', () => { status.textContent = ''; });
+        video.addEventListener('error', () => {
+          if (!video.isConnected || !video.error) return;
+          attempt++;
+          if (attempt < sources.length) {
+            start();
+            return;
+          }
+          status.textContent = 'Видео недоступно. Нажмите кнопку воспроизведения, чтобы повторить.';
+          frame.replaceChildren(...(photo ? [photo, open] : [open]));
+          open.focus();
+        });
         frame.replaceChildren(video);
         video.focus();
-        video.play().catch(error=>{if (error.name!=='AbortError') {
-          if (video.error) failed(); else status.textContent='Нажмите «Воспроизвести» в плеере.';
-        }});
+        start();
       },'video-open');
       open.setAttribute('aria-label','Смотреть · '+item.title);
       const circle = decorativeMark('video-play');
@@ -327,15 +428,28 @@ function writeCount(kind,size) {
   const labels=kind==='tracks' ? {one:'песня',few:'песни',many:'песен'} : {one:'видео',few:'видео',many:'видео'};
   count.textContent=size+' '+(labels[plurals.select(size)]||labels.many);
 }
-function showMessage(container,text,action) {
+function showMessage(container,text,action,actionLabel = 'Повторить') {
   container.setAttribute('aria-busy','false');
   const message=node('div','','catalogue-message');
   message.append(node('p',text));
-  if (action) message.append(button('Повторить',action));
+  if (action) message.append(button(actionLabel,action));
   container.replaceChildren(message);
 }
 function normalise(text) {
   return text.trim().toLocaleLowerCase('ru').replaceAll('ё','е');
+}
+function clearFilters() {
+  const search = document.querySelector('#search');
+  const saved = document.querySelector('#favourites');
+  if (search) search.value = '';
+  if (saved) saved.checked = false;
+  if (direction) {
+    const url = new URL(location.href);
+    url.searchParams.delete('direction');
+    history.pushState(null, '', url);
+  }
+  syncDirection();
+  search?.focus();
 }
 let jumped = false;
 function render(container) {
@@ -348,17 +462,18 @@ function render(container) {
     if (direction) items = items.filter(item => item.direction === direction);
     if (onlyFavourites) items = items.filter(item => favourites.has(item.id));
     if (document.querySelector('#sort')?.value === 'title') items.sort((a,b)=>a.title.localeCompare(b.title,'ru'));
-    if (!player) {
+    if (home) {
       const featured = items.filter(item => item.featured);
       items = (featured.length ? featured : items).slice(0,4);
     }
   }
-  if (kind === 'videos' && document.body.dataset.page === 'index') items = items.slice(0,2);
+  if (kind === 'videos' && home) items = items.slice(0,2);
   writeCount(kind,items.length);
   if (!items.length) {
     const message = query || direction ? 'Материалы не найдены.'
       : onlyFavourites ? 'В избранном пока нет песен.' : 'Пока нет опубликованных материалов.';
-    showMessage(container,message);
+    const filtered = query || direction || onlyFavourites;
+    showMessage(container, message, filtered ? clearFilters : null, 'Сбросить фильтры');
     return;
   }
   container.setAttribute('aria-busy','false');
@@ -369,7 +484,7 @@ function render(container) {
     for (const card of cards.slice(0, 10)) revealObserver.observe(card);
   }
   if (player) updatePlayingState();
-  if (player && !jumped && params.get('track')) {
+  if (kind === 'tracks' && !home && !jumped && params.get('track')) {
     const selected = document.getElementById('track-' + params.get('track'));
     if (selected) {
       selected.classList.add('highlighted');
@@ -392,18 +507,12 @@ async function refresh() {
       try {
         const data = await service('catalogue?kind=' + kind);
         if (!data.ok || !Array.isArray(data.items)) throw new Error('Каталог недоступен.');
-        const items = data.items.filter(item => item.published === true && typeof item.title === 'string');
+        const items = data.items.filter(item => item.published === true && typeof item.id === 'string' && typeof item.title === 'string');
         const version = JSON.stringify(items);
         if (version === revisions.get(kind)) return;
         revisions.set(kind, version);
         lists.set(kind, items);
-        if (kind === 'tracks' && playingId && !items.some(item=>item.id===playingId)) {
-          player.pause();
-          player.removeAttribute('src');
-          player.load();
-          playingId = '';
-          playerPanel.hidden = true;
-        }
+        if (kind === 'tracks' && playingId && !items.some(item => item.id === playingId)) stopPlayback();
         render(container);
       } catch {
         if (!lists.has(kind)) showMessage(container,'Не удалось загрузить каталог.',refresh);
@@ -478,8 +587,14 @@ let lastTrack = '';
 let seconds = 0;
 let previous = 0;
 let sentPlay = false;
+function resetPlaybackMeasurement() {
+  lastTrack = playingId;
+  seconds = 0;
+  previous = 0;
+  sentPlay = false;
+}
 player?.addEventListener('timeupdate', () => {
-  if (lastTrack !== playingId) {lastTrack = playingId; seconds = 0; previous = 0; sentPlay = false;}
+  if (lastTrack !== playingId) resetPlaybackMeasurement();
   const elapsed = player.currentTime - previous;
   previous = player.currentTime;
   const playing = !player.paused && !player.seeking && elapsed > 0 && elapsed <= 2;
@@ -492,46 +607,86 @@ player?.addEventListener('ended', () => { if (sentPlay) analytics('track_complet
 const booking = document.querySelector('#booking-form');
 if (booking && worker && document.body.dataset.turnstile) {
   booking.hidden = false;
-  let token = '', challenge = '', widget, loaded = false, requestId = '';
+  let challenge = '', widget, loading = false, lastRequest = null;
   const result = document.querySelector('#booking-result');
   const challengeBox = document.querySelector('#booking-challenge');
   const submit = booking.querySelector('button');
-  const address = worker+'/api/applications';
+  const fields = booking.querySelector('fieldset');
+  const address = worker + '/api/applications';
+  function bookingStatus(state, text) {
+    booking.dataset.result = state;
+    result.textContent = text;
+  }
+  function challengeError() {
+    challenge = '';
+    bookingStatus('error', 'Проверка недоступна. Вы можете написать нам на почту.');
+  }
   booking.addEventListener('focusin', () => {
-    if (loaded) return;
-    loaded = true;
+    if (loading || widget !== undefined) return;
+    loading = true;
     const script = document.createElement('script');
-    script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.async=true;
-    script.onload=()=>{
-      widget=window.turnstile.render(challengeBox,{sitekey:document.body.dataset.turnstile,action:'booking',
-        size:challengeBox.clientWidth < 300 ? 'compact' : 'normal',
-        callback:value=>{challenge=value;},'expired-callback':()=>{challenge='';}});
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.onload = () => {
+      loading = false;
+      try {
+        widget = window.turnstile.render(challengeBox, {
+          sitekey: document.body.dataset.turnstile,
+          action: 'booking',
+          size: challengeBox.clientWidth < 300 ? 'compact' : 'normal',
+          callback: value => {
+            challenge = value;
+            if (booking.dataset.result === 'verification') bookingStatus('', '');
+          },
+          'expired-callback': () => { challenge = ''; },
+          'error-callback': challengeError
+        });
+      } catch {
+        challengeError();
+      }
     };
-    script.onerror=()=>{loaded=false;result.textContent='Проверка недоступна. Вы можете написать нам на почту.';};
+    script.onerror = () => { loading = false; challengeError(); script.remove(); };
     document.head.append(script);
   });
-  booking.addEventListener('input',()=>{requestId='';});
-  booking.addEventListener('submit',async event=>{
+  booking.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
-    if (!challenge) {result.textContent='Пройдите проверку перед отправкой.';return;}
-    submit.disabled=true;
+    if (!challenge) {
+      bookingStatus('verification', 'Пройдите проверку перед отправкой.');
+      return;
+    }
+    const values = {phone: '', ...Object.fromEntries(new FormData(booking))};
+    const signature = JSON.stringify(values);
+    if (lastRequest?.signature !== signature) lastRequest = {signature, id: crypto.randomUUID()};
+    const turnstileToken = challenge;
+    fields.disabled = submit.disabled = true;
+    bookingStatus('pending', 'Отправляем заявку…');
     try {
-      const params = {signal: AbortSignal.timeout(12000)};
-      const session = await (await fetch(address,params)).json();
-      token=session.token;
-      if (!token) throw new Error('Не удалось начать отправку.');
-      requestId ||= crypto.randomUUID();
-      const fields=Object.fromEntries(new FormData(booking));
-      const payload={...fields,token,policyVersion:session.policyVersion,consent:true,turnstileToken:challenge,requestId};
-      const response=await fetch(address,{...params,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-      const reply=await response.json();
+      const sessionResponse = await fetch(address, {signal: AbortSignal.timeout(10000)});
+      const {token, policyVersion, error} = await sessionResponse.json();
+      if (!sessionResponse.ok || !token) throw new Error(error || 'Не удалось начать отправку.');
+      const payload = {...values, token, policyVersion, consent: true, turnstileToken, requestId: lastRequest.id};
+      const response = await fetch(address, {
+        method: 'POST',
+        signal: AbortSignal.timeout(24000),
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(payload)
+      });
+      const reply = await response.json();
       if (!response.ok || !reply.ok) throw new Error(reply.error || 'Не удалось отправить заявку.');
       booking.reset();
-      requestId='';
-      result.textContent='Заявка принята почтовым сервисом.';
-    }catch(error){result.textContent=error.message+' Можно написать на почту.';}
-    finally{submit.disabled=false;challenge='';if(widget!==undefined)window.turnstile.reset(widget);}
+      lastRequest = null;
+      const reference = reply.reference ? ' Номер заявки ' + reply.reference + '.' : '';
+      bookingStatus('success', 'Заявка принята почтовым сервисом.' + reference);
+    } catch (error) {
+      const message = error instanceof TypeError || error.name === 'TimeoutError'
+        ? 'Сервис не ответил. Повторите отправку той же заявки или напишите на почту.'
+        : error.message;
+      bookingStatus('error', message);
+    } finally {
+      fields.disabled = submit.disabled = false;
+      challenge = '';
+      if (widget !== undefined) window.turnstile.reset(widget);
+    }
   });
 }

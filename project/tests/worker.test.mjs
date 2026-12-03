@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createWorker} from '../worker/src/index.mjs';
-import {base64url,jsonBytes} from '../worker/src/core.mjs';
+import {base64url,jsonBytes,unbase64url} from '../worker/src/core.mjs';
 import {verifyFirebaseIdToken,clearToken} from '../worker/src/google.mjs';
 
 const env={PROJECT_ID:'project-test-1',ADMIN_UID:'owner_uid',ALLOWED_ORIGINS:'https://eduardshilov.com',UPLOAD_FOLDER_ID:'publication_folder_1',POLICY_VERSION:'current'};
@@ -40,6 +40,24 @@ test('Linked publication media is streamed only while its owner publishes that s
   const response=await worker.fetch(new Request('https://media.example/media/'+id+'/song.mp3'),{...env,DRIVE_SERVICE_ACCOUNT_JSON:serviceAccount});
   assert.equal(response.status,200);assert.equal(await response.text(),'song');
 });
+test('A refreshed Troika catalogue removes authorization for hidden tracks from the media cache',async()=>{
+  const id='troika_snapshot_file',track='troika_snapshot_track',base='https://media.example/troika';
+  const record={driveId:id,name:'song.mp3',mime:'audio/mpeg',size:4,published:true,ownerKind:'tracks',ownerId:track};
+  let published=true;
+  const worker=createWorker(async url=>{
+    if(url.endsWith('/settings/public'))return Response.json(fields({catalogueSeeded:true,catalogueRevision:String(published)}));
+    if(url.endsWith(':runQuery'))return Response.json(published?[{document:{name:'tracks/'+track,...fields({published:true,audio_mp3:'/troika/media/'+id+'/song.mp3'})}}]:[]);
+    if(url.includes('/media/'+id))return Response.json(fields(record));
+    if(url.endsWith('/tracks/'+track))return new Response(null,{status:403});
+    throw Error('A hidden track must not reach Drive');
+  });
+  const lookup=()=>worker.fetch(new Request(base+'/api/catalogue?kind=tracks'),env);
+  assert.equal((await (await lookup()).json()).items.length,1);
+  published=false;
+  assert.equal((await (await lookup()).json()).items.length,0);
+  const media=await worker.fetch(new Request(base+'/media/'+id+'/song.mp3'),env);
+  assert.equal(media.status,404);
+});
 test('An upstream unsatisfiable range preserves HTTP 416 and the file size',async()=>{
   clearToken();const id='range_overflow_file',record={driveId:id,name:'song.mp3',mime:'audio/mpeg',size:8,published:true};
   const worker=createWorker(async url=>{
@@ -77,11 +95,20 @@ test('Mail requires a signed form token, current consent and a successful spam c
   let mails=0,verdict={success:true,hostname:'eduardshilov.com',action:'booking'};
   const net=async(url,options)=>{
     if(url.includes('turnstile'))return Response.json(verdict);
-    if(url.includes('script.google.com')){mails++;const body=JSON.parse(options.body);assert.ok(body.signature);return Response.json({ok:true,reference:'ES-TEST'});}throw Error('Unexpected upstream');
+    if(url.includes('script.google.com')){
+      mails++;
+      const body=JSON.parse(options.body);
+      assert.ok(body.signature);
+      const decoded=JSON.parse(new TextDecoder().decode(unbase64url(body.payload)));
+      assert.equal(decoded.phone,'');
+      assert.equal(decoded.date,'');
+      return Response.json({ok:true,reference:'ES-TEST'});
+    }
+    throw Error('Unexpected upstream');
   };
   const worker=createWorker(net),origin='https://eduardshilov.com';
   const session=await(await worker.fetch(new Request('https://media.example/api/applications',{headers:{Origin:origin}}),settings)).json();
-  const payload={token:session.token,policyVersion:'current',consent:true,requestId:'request_123456',turnstileToken:'test-response',website:'',name:'Посетитель',email:'visitor@example.com',phone:'',city:'',date:'',message:'Концерт'};
+  const payload={token:session.token,policyVersion:'current',consent:true,requestId:'request_123456',turnstileToken:'test-response',website:'',name:'Посетитель',email:'visitor@example.com',city:'',message:'Концерт'};
   const send=data=>worker.fetch(new Request('https://media.example/api/applications',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)}),settings);
   assert.equal((await send({...payload,token:'invalid'})).status,400);assert.equal(mails,0);
   assert.equal((await send({...payload,consent:false})).status,400);assert.equal(mails,0);

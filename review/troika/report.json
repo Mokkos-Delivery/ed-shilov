@@ -12,11 +12,12 @@
   ],
   "checks": [
     "Responsive landing and internal pages",
-    "Centered masthead, responsive directions, direct artist banner and keyboard navigation",
+    "Full direction artwork, centered masthead, direct artist banner and keyboard navigation",
     "Release refresh, direction links, browser history, search and favourites",
-    "Audio plays, pauses and seeks, and the video opens with controls",
-    "Gallery image opens and closes with the keyboard, and contact options are available",
-    "Five note rounds give visual feedback and show reward requirements",
+    "Audio plays on the home page, pauses and seeks, and audio and video retry an alternate source",
+    "Gallery navigation and full news text work with keyboard-accessible controls",
+    "Booking submits, recovers from failure and keeps the same request ID for a retry",
+    "Five note rounds, pending payment resume and paid lesson selection",
     "Portrait uses the correct size, the banner responds to keyboard focus, and reduced motion is respected",
     "Player animation follows play and pause",
     "Analytics stays off by default"

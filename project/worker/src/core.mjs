@@ -47,8 +47,9 @@ export function validateApplication(body,policyVersion) {
   if(typeof body.requestId!=='string'||! /^[A-Za-z0-9_-]{10,100}$/.test(body.requestId)) return null;
   const result={requestId:body.requestId,policyVersion,consent:true};
   for(const [key,max] of Object.entries({name:120,email:254,phone:80,city:120,date:30,message:4000})) {
-    if(typeof body[key]!=='string'||body[key].length>max||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(body[key])) return null;
-    result[key]=body[key].trim();
+    const value=body[key]===undefined&&['phone','city','date'].includes(key)?'':body[key];
+    if(typeof value!=='string'||value.length>max||/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)) return null;
+    result[key]=value.trim();
   }
   if(!result.name || !/^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/.test(result.email) || !result.message) return null;
   return result;

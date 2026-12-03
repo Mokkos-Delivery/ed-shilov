@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {publicConfiguration,readSecrets,readiness,readJSON,projectId,ownerUid} from '../tools/project-config.mjs';
+import {publicConfiguration,readSecrets,readiness,readJSON,troikaChecks,projectId,ownerUid} from '../tools/project-config.mjs';
 
 test('Deployment reads JSONC Worker bindings with comments and trailing commas without relaxing JSON secrets',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eduard-jsonc-'));
@@ -28,6 +28,20 @@ test('A release fails closed on missing services, wrong identity and broad Admin
   for(const mutate of [x=>x.settings.adminUid='another-owner',x=>x.worker.vars.PROJECT_ID='other-project',x=>x.settings.pickerApiKey='',x=>x.settings.turnstileSiteKey='',x=>x.secrets.MAIL_RELAY_SECRET='',x=>x.worker.vars.TELEGRAM_2_CHANNEL_ID=x.worker.vars.TELEGRAM_1_CHANNEL_ID,x=>x.secrets.DRIVE_SERVICE_ACCOUNT_JSON=x.secrets.DRIVE_SERVICE_ACCOUNT_JSON.replace('media-reader@','firebase-adminsdk-test@')]){
     const config=complete();mutate(config);assert.equal(readiness(config).ready,false);
   }
+});
+test('Troika deployment checks distinguish settings, Worker folder and missing CORS independently',()=>{
+  const config=complete();
+  config.settings.troikaHostingSite='troika-band-test';
+  config.settings.troikaUploadFolderId='troika_folder_test';
+  const missing=()=>troikaChecks(config).filter(check=>!check.ready).map(check=>check.key);
+  assert.deepEqual(missing(),['TROIKA_UPLOAD_FOLDER_ID','troikaOrigins']);
+  config.worker.vars.TROIKA_UPLOAD_FOLDER_ID=config.settings.troikaUploadFolderId;
+  config.worker.vars.ALLOWED_ORIGINS+=',https://troika.band,https://troika-band-test.web.app';
+  assert.deepEqual(missing(),[]);
+  config.settings.troikaHostingSite=projectId;
+  config.settings.troikaUploadFolderId=config.settings.uploadFolderId;
+  assert.ok(missing().includes('troikaHostingSite'));
+  assert.ok(missing().includes('troikaUploadFolderId'));
 });
 test('Publishing configuration removes unknown private fields even when nested in Firebase settings',()=>{
   const {settings}=complete();settings.TELEGRAM_BOT_TOKEN='never-in-hosting';settings.adminEmail='owner@example.com';settings.firebase.private_key='private-sentinel';

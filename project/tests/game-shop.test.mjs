@@ -54,6 +54,7 @@ test('Troika training is released only to its buyer after confirmed YooKassa pay
   const paid=await (await request('order?id='+id)).json();
   assert.equal(paid.status,'paid');
   assert.equal(paid.lessons.length,3);
+  assert.equal(paid.lessons[0].notes[0],72);
   refunded='300.00';
   const refund=await (await request('order?id='+id)).json();
   assert.equal(refund.status,'refunded');
