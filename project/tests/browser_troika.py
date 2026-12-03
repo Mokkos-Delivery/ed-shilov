@@ -413,12 +413,49 @@ try:
         expect(page.get_by_role('button', name='Интервалы')).to_be_visible()
         expect(page.get_by_role('link', name='Перейти к оплате')).to_be_hidden()
 
+        interior_routes = ['/music', '/video', '/about', '/contacts', '/gallery', '/news', '/game', '/privacy']
+        for screen, viewport, artwork in [
+            ('desktop', review_desktop, 'valley.webp'),
+            ('mobile', review_mobile, 'valley-small.webp'),
+        ]:
+            destination = OUT / ('interior-' + screen)
+            destination.mkdir(exist_ok=True)
+            page.set_viewport_size(viewport)
+            intro_bounds = []
+            for path in interior_routes:
+                page.goto(base + path)
+                intro = page.locator('main > .page-intro')
+                heading = intro.get_by_role('heading', level=1)
+                expect(heading).to_be_visible()
+                expect(intro).to_have_css('text-align', 'center')
+                page.wait_for_function(
+                    """asset => {
+                      const img = document.querySelector('.page-intro-art img');
+                      return img.naturalWidth > 0 && new URL(img.currentSrc).pathname.endsWith('/' + asset);
+                    }""",
+                    arg=artwork,
+                )
+                expect(page.locator('.footer a[aria-current="page"]')).to_have_attribute('href', path)
+                page.evaluate('document.fonts.ready')
+                box = heading.bounding_box()
+                assert abs(box['x'] + box['width'] / 2 - viewport['width'] / 2) <= 2, (path, screen)
+                intro_bounds.append(intro.bounding_box()['height'])
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (path, screen)
+                page.screenshot(
+                    path=str(destination / (path[1:] + '.jpg')),
+                    clip={'x': 0, 'y': 0, 'width': viewport['width'], 'height': 720 if screen == 'desktop' else 525},
+                    animations='disabled',
+                    quality=90,
+                )
+            assert max(intro_bounds) - min(intro_bounds) < 2, (screen, intro_bounds)
+
         assert not errors, errors
         report = {
             'passed': True,
             'widths': widths,
             'checks': [
                 'Responsive landing and internal pages',
+                'Eight internal pages share the responsive valley artwork, a centered page title and an active footer link',
                 'Full direction artwork, centered masthead, direct artist banner and keyboard navigation',
                 'Release refresh, direction links, browser history, search and favourites',
                 'Audio plays on the home page, pauses and seeks, and audio and video retry an alternate source',

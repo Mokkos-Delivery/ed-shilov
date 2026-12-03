@@ -106,10 +106,16 @@ const homeDetails = `<section class="shell home-about" aria-labelledby="home-abo
   <a class="button outlined" href="/about">Состав группы <span class="arrow-mark" aria-hidden="true"></span></a>
 </section>`;
 
-function pageIntro(title, lead = '') {
-  return `<header class="page-intro"><div class="shell">
-    <h1>${title}</h1>${lead ? `<p>${lead}</p>` : ''}
-  </div></header>`;
+function pageIntro(title, lead, version) {
+  return `<header class="page-intro" aria-labelledby="page-title">
+  <picture class="page-intro-art" aria-hidden="true">
+    <source media="(max-width:620px)" srcset="/assets/troika/valley-small.webp?v=${version}" width="724" height="460">
+    <img src="/assets/troika/valley.webp?v=${version}" width="1560" height="780" alt="" decoding="async" fetchpriority="high">
+  </picture>
+  <div class="shell page-intro-copy">
+    <h1 id="page-title">${title}</h1>${lead ? `<p>${lead}</p>` : ''}
+  </div>
+</header>`;
 }
 
 const musicLinks = [
@@ -226,18 +232,22 @@ function buildPages(version) {
   return {
     index:['Музыка остаётся в душе', hero(version) + directions(version) + contentSection('Музыка', '/music', 'Все песни', tracks)
       + contentSection('Видео', '/video', 'Все видео', videos) + homeCallouts + homeDetails + audioPlayer],
-    music:['Музыка', pageIntro('Музыка', 'Рок, казачьи песни и другие грани ТРОiКА.')
-      + `<section class="section shell catalogue-section" aria-label="Каталог песен">${musicToolbar}<p class="catalogue-count" id="catalogue-count" role="status"></p>${tracks}</section>${audioPlayer}`],
-    video:['Видео', pageIntro('Видео', 'Клипы и записи выступлений.')
-      + `<section class="section shell catalogue-section" aria-label="Каталог видео"><div class="video-toolbar" data-reveal><label class="search">Поиск<input id="search" type="search" placeholder="Название видео" autocomplete="off"></label><p class="catalogue-count" id="catalogue-count" role="status"></p></div>${videos}</section>`],
-    about:['О проекте', pageIntro('О проекте')+`<div class="section shell">${about}</div>`],
-    contacts:['Контакты', pageIntro('Контакты', 'Концерты и выступления ТРОiКА РОК.')
-      + `<div class="section shell contacts-layout"><section class="contact-card" data-reveal><h2>Пригласить группу</h2><p>Укажите город, дату и формат мероприятия. Ответим по электронной почте.</p><a class="button primary contact-email" href="mailto:troikaband@mail.ru?subject=${encodeURIComponent('ТРОiКА — заявка на выступление')}">troikaband@mail.ru <span class="arrow-mark" aria-hidden="true"></span></a></section>${bookingForm}</div>`],
-    gallery:['Фотогалерея',pageIntro('Фотогалерея')+`<section class="section shell catalogue-section" aria-label="Опубликованные фотографии">${catalogue('photos','Загружаем фотографии…')}</section>${photoDialog}`],
-    news:['Новости',pageIntro('Новости')+`<section class="section shell catalogue-section" aria-label="Опубликованные новости">${catalogue('news','Загружаем новости…')}</section>`],
-    game:['Угадай ноту',pageIntro('Угадай ноту','Послушайте звук и выберите ноту. В ежедневном раунде пять заданий.')+`<div class="section shell game-section">${noteGame}</div>`],
-    privacy:['Конфиденциальность и оплата',pageIntro('Конфиденциальность и оплата')
-      + `<section class="section shell policy" data-reveal>
+    music:['Музыка',
+      `<section class="section shell catalogue-section" aria-label="Каталог песен">${musicToolbar}<p class="catalogue-count" id="catalogue-count" role="status"></p>${tracks}</section>${audioPlayer}`,
+      'Рок, казачьи песни и другие грани ТРОiКА.'],
+    video:['Видео',
+      `<section class="section shell catalogue-section" aria-label="Каталог видео"><div class="video-toolbar" data-reveal><label class="search">Поиск<input id="search" type="search" placeholder="Название видео" autocomplete="off"></label><p class="catalogue-count" id="catalogue-count" role="status"></p></div>${videos}</section>`,
+      'Клипы и записи выступлений.'],
+    about:['О проекте', `<div class="section shell">${about}</div>`],
+    contacts:['Контакты',
+      `<div class="section shell contacts-layout"><section class="contact-card" data-reveal><h2>Пригласить группу</h2><p>Укажите город, дату и формат мероприятия. Ответим по электронной почте.</p><a class="button primary contact-email" href="mailto:troikaband@mail.ru?subject=${encodeURIComponent('ТРОiКА — заявка на выступление')}">troikaband@mail.ru <span class="arrow-mark" aria-hidden="true"></span></a></section>${bookingForm}</div>`,
+      'Концерты и выступления ТРОiКА РОК.'],
+    gallery:['Фотогалерея', `<section class="section shell catalogue-section" aria-label="Опубликованные фотографии">${catalogue('photos','Загружаем фотографии…')}</section>${photoDialog}`],
+    news:['Новости', `<section class="section shell catalogue-section" aria-label="Опубликованные новости">${catalogue('news','Загружаем новости…')}</section>`],
+    game:['Угадай ноту', `<div class="section shell game-section">${noteGame}</div>`,
+      'Послушайте звук и выберите ноту. В ежедневном раунде пять заданий.'],
+    privacy:['Конфиденциальность и оплата',
+      `<section class="section shell policy" data-reveal>
       <h2>Данные в браузере</h2>
       <p>Избранное, результаты игры и ключ доступа к купленным тренировкам хранятся в этом браузере.</p>
       <h2>Оплата и возвраты</h2>
@@ -251,13 +261,13 @@ function buildPages(version) {
   };
 }
 
-function layout({name, title, body, workerOrigin, turnstile, version, robots}) {
+function layout({name, title, body, lead, workerOrigin, turnstile, version, robots}) {
   const current = name === 'index' ? '/' : '/' + name;
   const navLink = ([url, label]) => `<a href="${url}"${current === url ? ' aria-current="page"' : ''}>${label}</a>`;
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · ${brand}</title><meta name="description" content="${title} на официальном сайте группы ТРОiКА РОК.">
-<meta name="theme-color" content="#11161c">
+<meta name="theme-color" content="#101720">
 <link rel="canonical" href="${origin}${current}">${robots}
 <link rel="icon" href="/assets/troika/emblem.webp"><link rel="stylesheet" href="/assets/troika/site.css?v=${version}">
 ${workerOrigin ? '<link rel="preconnect" href="'+workerOrigin+'" crossorigin>' : ''}
@@ -272,14 +282,16 @@ ${workerOrigin ? '<link rel="preconnect" href="'+workerOrigin+'" crossorigin>' :
     <div class="nav-group">${nav.slice(3).map(navLink).join('')}<a class="nav-game" href="/game"${current === '/game' ? ' aria-current="page"' : ''}>Угадай ноту</a></div>
   </nav>
 </div></header>
-<main id="main" tabindex="-1">${body}</main>
+<main id="main" tabindex="-1">${name === 'index' ? '' : pageIntro(title, lead, version)}${body}</main>
 <footer class="footer"><div class="shell">
   <div class="footer-main" data-reveal>
     <a class="brand" href="/"><img src="/assets/troika/emblem.webp" alt="" width="44" height="44">${brand}</a>
-    <nav class="footer-links" aria-label="Разделы сайта"><a href="/music">Музыка</a><a href="/video">Видео</a><a href="/about">О проекте</a><a href="/gallery">Фотогалерея</a><a href="/news">Новости</a><a href="/game">Угадай ноту</a><a href="/contacts">Контакты</a></nav>
+    <nav class="footer-links" aria-label="Разделы сайта">${[
+      ...nav.slice(1,4), ['/gallery', 'Фотогалерея'], ['/news', 'Новости'], ['/game', 'Угадай ноту'], nav[4]
+    ].map(navLink).join('')}</nav>
     <a class="footer-contact" href="mailto:troikaband@mail.ru">troikaband@mail.ru</a>
   </div>
-  <div class="footer-bottom"><a href="/privacy">Конфиденциальность</a><button id="analytics-consent" class="privacy-toggle" type="button" aria-pressed="false">Разрешить статистику</button><a href="https://eduardshilov.com/">Эдуард Шилов</a></div>
+  <div class="footer-bottom">${navLink(['/privacy', 'Конфиденциальность'])}<button id="analytics-consent" class="privacy-toggle" type="button" aria-pressed="false">Разрешить статистику</button><a href="https://eduardshilov.com/">Эдуард Шилов</a></div>
 </div></footer>
 </body></html>`;
 }
@@ -294,8 +306,8 @@ export function buildTroika(root, {settings, draft, assetVersion, tracks: eduard
   }
   const robots = draft || settings.troikaIndexable!==true ? '<meta name="robots" content="noindex,nofollow">' : '';
   const pages = buildPages(assetVersion);
-  for(const [name,[title,body]] of Object.entries(pages)) {
-    fs.writeFileSync(path.join(output,name+'.html'),layout({name,title,body,workerOrigin:settings.workerOrigin||'',turnstile:/^[A-Za-z0-9_-]+$/.test(settings.turnstileSiteKey||'')?settings.turnstileSiteKey:'',version:assetVersion,robots}));
+  for(const [name,[title,body,lead]] of Object.entries(pages)) {
+    fs.writeFileSync(path.join(output,name+'.html'),layout({name,title,body,lead,workerOrigin:settings.workerOrigin||'',turnstile:/^[A-Za-z0-9_-]+$/.test(settings.turnstileSiteKey||'')?settings.turnstileSiteKey:'',version:assetVersion,robots}));
   }
   fs.writeFileSync(path.join(output,'build-manifest.json'),JSON.stringify({
     release:RELEASE,assetVersion,draft,site:'troika',indexable:!robots

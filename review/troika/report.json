@@ -12,6 +12,7 @@
   ],
   "checks": [
     "Responsive landing and internal pages",
+    "Eight internal pages share the responsive valley artwork, a centered page title and an active footer link",
     "Full direction artwork, centered masthead, direct artist banner and keyboard navigation",
     "Release refresh, direction links, browser history, search and favourites",
     "Audio plays on the home page, pauses and seeks, and audio and video retry an alternate source",
