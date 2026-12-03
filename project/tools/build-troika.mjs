@@ -19,19 +19,27 @@ const performers = [
   ['Игорь Савельев', 'Ударные']
 ];
 
-const directionTile = (direction, title, subtitle) => `<a class="direction ${direction}" href="/music?direction=${direction}" aria-label="${title}">
+const directionTile = (direction, title, subtitle, height) => `<a class="direction ${direction}" href="/music?direction=${direction}" aria-label="${title}" data-reveal>
+  <img class="direction-art" src="/assets/troika/${direction}.webp" width="800" height="${height}" loading="lazy" decoding="async" alt="">
   <span class="tile-copy"><small>${subtitle}</small><strong>${title}</strong></span>
-  <span class="arrow-mark" aria-hidden="true"></span>
+  <span class="tile-arrow" aria-hidden="true"><span class="arrow-mark"></span></span>
 </a>`;
-const directions = `<section class="shell directions-section" aria-label="Музыкальные направления">
+const directions = version => `<section class="shell directions-section" aria-label="Музыкальные направления">
   <div class="directions">
-    ${directionTile('cossack', 'Казачьи песни', 'Душа атамана')}
-    ${directionTile('facets', 'Другие грани', 'Ветром раскованные')}
+    ${directionTile('cossack', 'Казачьи песни', 'Душа атамана', 408)}
+    ${directionTile('facets', 'Другие грани', 'Ветром раскованные', 472)}
   </div>
-  <a class="artist-banner" href="https://eduardshilov.com/">
-    <img src="/assets/troika/shilov-promo.webp" width="560" height="415" loading="lazy" alt="">
-    <div class="tile-copy"><h2>Эдуард Шилов</h2><span class="tile-link">Официальный сайт</span></div>
-    <span class="arrow-mark" aria-hidden="true"></span>
+  <a class="artist-banner" href="https://eduardshilov.com/" aria-labelledby="artist-heading artist-action" data-reveal>
+    <picture class="artist-art">
+      <source media="(max-width:620px)" srcset="/assets/troika/artist-portrait-small.webp?v=${version}" width="680" height="544">
+      <img src="/assets/troika/artist-portrait.webp?v=${version}" width="1440" height="720" loading="lazy" decoding="async" alt="">
+    </picture>
+    <span class="artist-light" aria-hidden="true"></span>
+    <div class="artist-copy">
+      <p class="artist-site">eduardshilov.com</p>
+      <h2 id="artist-heading">Эдуард Шилов</h2>
+      <span class="button primary artist-cta" id="artist-action">Перейти на сайт <span class="arrow-mark" aria-hidden="true"></span></span>
+    </div>
   </a>
 </section>`;
 
@@ -59,13 +67,17 @@ const hero = version => `<section class="hero" aria-labelledby="hero-title">
 
 function contentSection(title, route, label, content) {
   return `<section class="section shell">
-    <header class="section-top"><h2>${title}</h2><a class="inline-link" href="${route}">${label} <span class="arrow-mark" aria-hidden="true"></span></a></header>
+    <header class="section-top" data-reveal><h2>${title}</h2><a class="inline-link" href="${route}">${label} <span class="arrow-mark" aria-hidden="true"></span></a></header>
     ${content}
   </section>`;
 }
 
 const gameCallout = `<section class="shell game-callout-section">
-  <div class="game-callout">
+  <div class="game-callout" data-reveal>
+    <picture class="game-callout-art">
+      <source media="(max-width:620px)" srcset="/assets/troika/piano-studio-small.webp" width="720" height="240">
+      <img src="/assets/troika/piano-studio.webp" width="1320" height="440" loading="lazy" decoding="async" alt="">
+    </picture>
     <div class="game-callout-copy">
       <h2>Угадай ноту</h2>
       <p>Пять нот каждый день. Соберите серию и откройте новые тренировки.</p>
@@ -74,17 +86,17 @@ const gameCallout = `<section class="shell game-callout-section">
   </div>
 </section>`;
 
-const homeDetails = `<section class="shell section home-details">
-  <div>
+const homeDetails = `<section class="shell section home-details" aria-label="О группе и выступлениях">
+  <article class="home-detail" data-reveal>
     <h2>О проекте</h2>
     ${history}
     <a class="inline-link" href="/about">Состав группы <span class="arrow-mark" aria-hidden="true"></span></a>
-  </div>
-  <div>
+  </article>
+  <article class="home-detail" data-reveal>
     <h2>Афиша</h2>
     <p>О новых выступлениях сообщим дополнительно.</p>
     <a class="inline-link" href="/contacts">Пригласить группу <span class="arrow-mark" aria-hidden="true"></span></a>
-  </div>
+  </article>
 </section>`;
 
 function pageIntro(title, lead = '') {
@@ -99,10 +111,10 @@ const musicLinks = [
   ['cossack', 'Казачьи песни'],
   ['facets', 'Другие грани']
 ];
-const musicToolbar = `<nav class="direction-links" aria-label="Музыкальные направления">
+const musicToolbar = `<nav class="direction-links" aria-label="Музыкальные направления" data-reveal>
   ${musicLinks.map(([value, label]) => `<a data-direction="${value}" href="/music${value ? '?direction=' + value : ''}"${value ? '' : ' aria-current="true"'}>${label}</a>`).join('')}
 </nav>
-<div class="catalogue-tools">
+<div class="catalogue-tools" data-reveal>
   <label class="search">Поиск<input id="search" type="search" placeholder="Название песни" autocomplete="off"></label>
   <label>Сортировка<select id="sort"><option value="recent">Сначала новые</option><option value="title">По названию</option></select></label>
   <label class="favourites favourite-filter"><input type="checkbox" id="favourites"> Избранное</label>
@@ -119,7 +131,11 @@ const photoDialog = `<dialog class="photo-dialog" id="photo-dialog" aria-labelle
 
 const audioPlayer = `<section class="sticky-player" aria-label="Аудиоплеер" hidden>
   <div class="player-inner">
-    <div class="player-track"><div class="player-art"><img id="player-cover" alt="" width="48" height="48" hidden></div><p id="now-playing"></p></div>
+    <div class="player-track">
+      <div class="player-art"><img id="player-cover" alt="" width="48" height="48" hidden></div>
+      <p id="now-playing"></p>
+      <span class="player-signal" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+    </div>
     <audio id="audio" preload="none"></audio>
     <button class="button player-toggle" id="player-toggle" type="button" aria-label="Воспроизвести">
       <span class="play-mark" aria-hidden="true"></span>
@@ -133,7 +149,7 @@ const audioPlayer = `<section class="sticky-player" aria-label="Аудиопле
 </section>`;
 
 const noteGame = `<div class="game-layout">
-  <section class="game-board" aria-label="Раунд">
+  <section class="game-board" aria-label="Раунд" data-reveal>
     <div class="game-info"><span id="round">Задание дня · 1 из 5</span><span id="streak"></span></div>
     <div id="round-progress" class="round-progress" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
     <div class="tone">
@@ -147,13 +163,13 @@ const noteGame = `<div class="game-layout">
       <button class="button outlined" type="button" id="practice" hidden>Ещё тренировка</button>
     </div>
   </section>
-  <section class="game-extra rewards-panel" aria-labelledby="rewards-heading">
+  <section class="game-extra rewards-panel" aria-labelledby="rewards-heading" data-reveal>
     <h2 id="rewards-heading">Награды</h2>
     <p>Наберите хотя бы 4 из 5, чтобы добавить день к серии.</p>
     <div id="rewards" class="rewards"></div>
   </section>
 </div>
-<section class="game-extra shop-panel" id="shop" hidden>
+<section class="game-extra shop-panel" id="shop" data-reveal hidden>
   <h2>Тренажёр слуха</h2>
   <p>Три дополнительных урока на ноты, интервалы и аккорды. Доступ открывается после оплаты и сохраняется в этом браузере.</p>
   <form id="checkout"><label>Электронная почта для чека<input name="email" type="email" required maxlength="254" autocomplete="email"></label><button class="button primary" id="buy" type="submit"></button></form>
@@ -161,7 +177,7 @@ const noteGame = `<div class="game-layout">
   <p><a href="/privacy">Оплата и конфиденциальность</a></p>
 </section>`;
 
-const bookingForm = `<form class="booking-form" id="booking-form" hidden>
+const bookingForm = `<form class="booking-form" id="booking-form" data-reveal hidden>
   <h2>Заявка на выступление</h2>
   <div class="booking-fields">
     <label>Имя<input name="name" required maxlength="120" autocomplete="name"></label>
@@ -176,31 +192,31 @@ const bookingForm = `<form class="booking-form" id="booking-form" hidden>
 
 function buildPages(version) {
   const about = `<div class="about-spread">
-    <figure class="about-figure"><img src="/assets/troika/hero-small.webp" srcset="/assets/troika/hero-small.webp 720w, /assets/troika/hero.webp 1600w" sizes="(max-width:850px) 94vw, 55vw" alt="Художественная иллюстрация четырёх музыкантов" width="720" height="405"><figcaption>Художественная иллюстрация</figcaption></figure>
-    <div class="about-copy">
+    <figure class="about-figure" data-reveal><img src="/assets/troika/hero-small.webp" srcset="/assets/troika/hero-small.webp 720w, /assets/troika/hero.webp 1600w" sizes="(max-width:850px) 94vw, 55vw" alt="Художественная иллюстрация четырёх музыкантов" width="720" height="405" decoding="async"><figcaption>Художественная иллюстрация</figcaption></figure>
+    <div class="about-copy" data-reveal>
       ${history}
       <blockquote>«${motto}»</blockquote>
       <div class="buttons"><a class="button outlined" href="/gallery">Фотогалерея <span class="arrow-mark" aria-hidden="true"></span></a><a class="inline-link" href="https://eduardshilov.com/">Сайт Эдуарда Шилова <span class="arrow-mark" aria-hidden="true"></span></a></div>
     </div>
   </div>
-  <section class="lineup"><header class="section-top"><h2>Состав</h2><a class="inline-link" href="/contacts">Пригласить группу <span class="arrow-mark" aria-hidden="true"></span></a></header>
-    <ul class="performers">${performers.map(([name,role])=>`<li><strong>${name}</strong><span>${role}</span></li>`).join('')}</ul>
+  <section class="lineup"><header class="section-top" data-reveal><h2>Состав</h2><a class="inline-link" href="/contacts">Пригласить группу <span class="arrow-mark" aria-hidden="true"></span></a></header>
+    <ul class="performers">${performers.map(([name,role])=>`<li data-reveal><strong>${name}</strong><span>${role}</span></li>`).join('')}</ul>
   </section>`;
   return {
-    index:['Музыка остаётся в душе', hero(version) + directions + contentSection('Музыка', '/music', 'Все песни', tracks)
+    index:['Музыка остаётся в душе', hero(version) + directions(version) + contentSection('Музыка', '/music', 'Все песни', tracks)
       + contentSection('Видео', '/video', 'Все видео', videos) + gameCallout + homeDetails],
     music:['Музыка', pageIntro('Музыка', 'Рок, казачьи песни и другие грани ТРОiКА.')
       + `<section class="section shell catalogue-section" aria-label="Каталог песен">${musicToolbar}<p class="catalogue-count" id="catalogue-count" role="status"></p>${tracks}</section>${audioPlayer}`],
     video:['Видео', pageIntro('Видео', 'Клипы и записи выступлений.')
-      + `<section class="section shell catalogue-section" aria-label="Каталог видео"><div class="video-toolbar"><label class="search">Поиск<input id="search" type="search" placeholder="Название видео" autocomplete="off"></label><p class="catalogue-count" id="catalogue-count" role="status"></p></div>${videos}</section>`],
+      + `<section class="section shell catalogue-section" aria-label="Каталог видео"><div class="video-toolbar" data-reveal><label class="search">Поиск<input id="search" type="search" placeholder="Название видео" autocomplete="off"></label><p class="catalogue-count" id="catalogue-count" role="status"></p></div>${videos}</section>`],
     about:['О проекте', pageIntro('О проекте')+`<div class="section shell">${about}</div>`],
     contacts:['Контакты', pageIntro('Контакты', 'Концерты и выступления ТРОiКА РОК.')
-      + `<div class="section shell contacts-layout"><section class="contact-card"><h2>Пригласить группу</h2><p>Укажите город, дату и формат мероприятия. Ответим по электронной почте.</p><a class="button primary contact-email" href="mailto:troikaband@mail.ru">troikaband@mail.ru <span class="arrow-mark" aria-hidden="true"></span></a></section>${bookingForm}</div>`],
+      + `<div class="section shell contacts-layout"><section class="contact-card" data-reveal><h2>Пригласить группу</h2><p>Укажите город, дату и формат мероприятия. Ответим по электронной почте.</p><a class="button primary contact-email" href="mailto:troikaband@mail.ru">troikaband@mail.ru <span class="arrow-mark" aria-hidden="true"></span></a></section>${bookingForm}</div>`],
     gallery:['Фотогалерея',pageIntro('Фотогалерея')+`<section class="section shell catalogue-section" aria-label="Опубликованные фотографии">${catalogue('photos','Загружаем фотографии…')}</section>${photoDialog}`],
     news:['Новости',pageIntro('Новости')+`<section class="section shell catalogue-section" aria-label="Опубликованные новости">${catalogue('news','Загружаем новости…')}</section>`],
     game:['Угадай ноту',pageIntro('Угадай ноту','Послушайте звук и выберите ноту. В ежедневном раунде пять заданий.')+`<div class="section shell game-section">${noteGame}</div>`],
     privacy:['Конфиденциальность и оплата',pageIntro('Конфиденциальность и оплата')
-      + `<section class="section shell policy">
+      + `<section class="section shell policy" data-reveal>
       <h2>Данные в браузере</h2>
       <p>Избранное, результаты игры и ключ доступа к купленным тренировкам хранятся в этом браузере.</p>
       <h2>Оплата и возвраты</h2>
@@ -237,7 +253,7 @@ ${workerOrigin ? '<link rel="preconnect" href="'+workerOrigin+'" crossorigin>' :
 </div></header>
 <main id="main">${body}</main>
 <footer class="footer"><div class="shell">
-  <div class="footer-main">
+  <div class="footer-main" data-reveal>
     <a class="brand" href="/"><img src="/assets/troika/emblem.webp" alt="" width="44" height="44">${brand}</a>
     <nav class="footer-links" aria-label="Разделы сайта"><a href="/music">Музыка</a><a href="/video">Видео</a><a href="/about">О проекте</a><a href="/gallery">Фотогалерея</a><a href="/news">Новости</a><a href="/game">Угадай ноту</a><a href="/contacts">Контакты</a></nav>
     <a class="footer-contact" href="mailto:troikaband@mail.ru">troikaband@mail.ru</a>

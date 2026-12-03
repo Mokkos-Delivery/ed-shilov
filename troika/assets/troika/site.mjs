@@ -14,6 +14,17 @@ document.addEventListener('keydown', event => {
   }
 });
 
+const revealObserver = typeof IntersectionObserver === 'function'
+  ? new IntersectionObserver((entries, observer) => {
+    for (const {isIntersecting, target} of entries) {
+      if (!isIntersecting && target.isConnected) continue;
+      if (isIntersecting) target.classList.add('reveal-in');
+      observer.unobserve(target);
+    }
+  }, {threshold: .09})
+  : null;
+for (const section of document.querySelectorAll('[data-reveal]')) revealObserver?.observe(section);
+
 export const worker = document.body.dataset.worker;
 export async function service(path, options = {}) {
   if (!worker) throw new Error('Сервис ещё не подключён.');
@@ -30,6 +41,7 @@ let direction = '';
 const containers = Array.from(document.querySelectorAll('[data-catalogue]'));
 const lists = new Map();
 const revisions = new Map();
+const animatedCatalogues = new WeakSet();
 const player = document.querySelector('#audio');
 const playerPanel = player?.closest('.sticky-player');
 const playerToggle = document.querySelector('#player-toggle');
@@ -115,6 +127,7 @@ function updatePlayingState() {
   if (!player) return;
   const running = !player.paused && !player.ended;
   const text = running ? 'Пауза' : 'Воспроизвести';
+  playerPanel.classList.toggle('is-playing', running);
   playerToggle.classList.toggle('is-playing', running);
   playerToggle.setAttribute('aria-label', text);
   for (const control of document.querySelectorAll('[data-track-play]')) {
@@ -349,7 +362,12 @@ function render(container) {
     return;
   }
   container.setAttribute('aria-busy','false');
-  container.replaceChildren(...items.map(item=>kind==='tracks'?trackCard(item):otherCard(kind,item)));
+  const cards = items.map(item => kind === 'tracks' ? trackCard(item) : otherCard(kind, item));
+  container.replaceChildren(...cards);
+  if (revealObserver && !animatedCatalogues.has(container)) {
+    animatedCatalogues.add(container);
+    for (const card of cards.slice(0, 10)) revealObserver.observe(card);
+  }
   if (player) updatePlayingState();
   if (player && !jumped && params.get('track')) {
     const selected = document.getElementById('track-' + params.get('track'));

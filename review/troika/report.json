@@ -17,6 +17,8 @@
     "Audio plays, pauses and seeks, and the video opens with controls",
     "Gallery image opens and closes with the keyboard, and contact options are available",
     "Five note rounds give visual feedback and show reward requirements",
+    "Portrait uses the correct size, the banner responds to keyboard focus, and reduced motion is respected",
+    "Player animation follows play and pause",
     "Analytics stays off by default"
   ],
   "pageErrors": []

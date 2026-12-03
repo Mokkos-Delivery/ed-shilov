@@ -165,18 +165,28 @@ try:
         expect(page.get_by_role('link', name='Смотреть', exact=True)).to_have_attribute('href', '/video')
         banner = page.locator('.artist-banner')
         expect(banner).to_have_attribute('href', 'https://eduardshilov.com/')
+        expect(banner).to_have_accessible_name('Эдуард Шилов Перейти на сайт')
         expect(banner.get_by_role('heading', name='Эдуард Шилов')).to_be_visible()
+        portrait = banner.locator('img')
+        expect(page.locator('.artist-light')).to_have_css('animation-name', 'none')
         assert page.locator('.hero-art').bounding_box()['x'] == 0
         expect(page.get_by_role('heading', name='Казачья песня')).to_be_visible()
         page.evaluate('document.fonts.ready')
         page.screenshot(path=str(OUT / 'desktop.png'), animations='disabled')
         page.set_viewport_size({'width':1920,'height':1080})
         page.screenshot(path=str(OUT / 'wide.png'), animations='disabled')
+        banner.scroll_into_view_if_needed()
+        page.wait_for_function("document.querySelector('.artist-art img').naturalWidth === 1440")
         banner.screenshot(path=str(OUT / 'banner.png'), animations='disabled')
         assert_no_overflow(page, '/', widths)
         page.set_viewport_size(review_mobile)
         page.wait_for_function("document.querySelector('.hero-art img').currentSrc.includes('evening-mobile.webp')")
         assert first_tile.bounding_box()['y'] < second_tile.bounding_box()['y'] < banner.bounding_box()['y']
+        page.locator('.game-callout').scroll_into_view_if_needed()
+        page.wait_for_function("document.querySelector('.game-callout-art img').naturalWidth > 0")
+        banner.scroll_into_view_if_needed()
+        page.wait_for_function("document.querySelector('.artist-art img').naturalWidth === 680")
+        banner.screenshot(path=str(OUT / 'banner-mobile.jpg'), animations='disabled', quality=88)
         page.evaluate("window.scrollTo(0,0)")
         assert page.locator('.skip-link').evaluate("(link) => getComputedStyle(link).clipPath") == 'inset(50%)'
         page.screenshot(path=str(OUT / 'mobile.png'), full_page=True, animations='disabled')
@@ -186,6 +196,14 @@ try:
         page.keyboard.press('Escape')
         expect(menu).to_have_attribute('aria-expanded', 'false')
         expect(menu).to_be_focused()
+
+        page.emulate_media(reduced_motion='no-preference')
+        banner.focus()
+        expect(banner).to_be_focused()
+        expect(banner).to_have_css('animation-name', 'rise-in')
+        expect(page.locator('.artist-light')).to_have_css('animation-name', 'pass-light')
+        page.emulate_media(reduced_motion='reduce')
+        expect(portrait).to_have_css('transform', 'none')
 
         page.get_by_role('link', name='Казачьи песни').click()
         cossack = page.get_by_role('link', name='Казачьи песни')
@@ -208,10 +226,15 @@ try:
         expect(page.locator('#now-playing')).to_have_text('Казачья песня')
         toggle = page.locator('#player-toggle')
         expect(toggle).to_have_attribute('aria-label', 'Пауза')
+        page.emulate_media(reduced_motion='no-preference')
+        signal = page.locator('.player-signal span').first
+        expect(signal).to_have_css('animation-name', 'signal')
         seek = page.locator('#player-seek')
         expect(seek).to_be_enabled()
         toggle.click()
         expect(toggle).to_have_attribute('aria-label', 'Воспроизвести')
+        expect(signal).to_have_css('animation-name', 'none')
+        page.emulate_media(reduced_motion='reduce')
         seek.fill('4')
         page.wait_for_function(
             "Math.abs(document.querySelector('#audio').currentTime - 4) < 0.2",
@@ -296,6 +319,8 @@ try:
                 'Audio plays, pauses and seeks, and the video opens with controls',
                 'Gallery image opens and closes with the keyboard, and contact options are available',
                 'Five note rounds give visual feedback and show reward requirements',
+                'Portrait uses the correct size, the banner responds to keyboard focus, and reduced motion is respected',
+                'Player animation follows play and pause',
                 'Analytics stays off by default'
             ],
             'pageErrors': errors
